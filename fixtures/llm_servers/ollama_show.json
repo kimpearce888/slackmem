@@ -1,0 +1,12 @@
+{
+  "modelfile": "FROM qwen3:8b",
+  "parameters": "temperature 0.25",
+  "model_info": {
+    "general.architecture": "qwen3",
+    "qwen3.context_length": 40960
+  },
+  "capabilities": [
+    "completion",
+    "thinking"
+  ]
+}

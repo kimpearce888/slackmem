@@ -1,0 +1,68 @@
+{
+  "ok": true,
+  "members": [
+    {
+      "id": "U01ALEX01",
+      "team_id": "T08ACME99",
+      "name": "alex.rivera",
+      "real_name": "Alex Rivera",
+      "is_bot": false,
+      "profile": {
+        "display_name": "alex.rivera",
+        "real_name": "Alex Rivera",
+        "title": "Staff Backend Engineer"
+      }
+    },
+    {
+      "id": "U02SARAH2",
+      "team_id": "T08ACME99",
+      "name": "sarah.chen",
+      "real_name": "Sarah Chen",
+      "is_bot": false,
+      "profile": {
+        "display_name": "sarah.chen",
+        "real_name": "Sarah Chen",
+        "title": "Principal Infrastructure Architect"
+      }
+    },
+    {
+      "id": "U03DEVON3",
+      "team_id": "T08ACME99",
+      "name": "devon.patel",
+      "real_name": "Devon Patel",
+      "is_bot": false,
+      "profile": {
+        "display_name": "devon.patel",
+        "real_name": "Devon Patel",
+        "title": "Senior SRE"
+      }
+    },
+    {
+      "id": "U04KENJI4",
+      "team_id": "T08ACME99",
+      "name": "kenji.sato",
+      "real_name": "Kenji Sato",
+      "is_bot": false,
+      "profile": {
+        "display_name": "kenji.sato",
+        "real_name": "Kenji Sato",
+        "title": "Lead Database Engineer"
+      }
+    },
+    {
+      "id": "U99BOT001",
+      "team_id": "T08ACME99",
+      "name": "deploy-bot",
+      "real_name": "Deploy Bot",
+      "is_bot": true,
+      "profile": {
+        "display_name": "deploy-bot",
+        "real_name": "Deploy Bot",
+        "title": "CI/CD Automation"
+      }
+    }
+  ],
+  "response_metadata": {
+    "next_cursor": ""
+  }
+}

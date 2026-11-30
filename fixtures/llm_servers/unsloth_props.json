@@ -1,0 +1,10 @@
+{
+  "default_generation_settings": {
+    "n_ctx": 32768,
+    "model": "unsloth/Qwen3-14B-GGUF"
+  },
+  "total_slots": 1,
+  "chat_template_caps": {
+    "supports_tools": true
+  }
+}

@@ -1,0 +1,6 @@
+[toolchain]
+# Note: After P1-01 verifies dependency resolution against docs/slackmem_psd.md,
+# pin `channel` to the exact `rustc --version` semver string for deterministic builds.
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

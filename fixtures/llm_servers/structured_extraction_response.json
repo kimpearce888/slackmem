@@ -1,0 +1,60 @@
+{
+  "items": [
+    {
+      "item_type": "decision",
+      "summary": "Primary billing cluster will remain on Postgres 16 through Q4 freeze; Postgres 17 upgrade is scheduled for January 18 after ledger-sync v2.4 ships.",
+      "status": "open",
+      "owner_user_id": "U01ALEX01",
+      "confidence": 0.96,
+      "evidence_message_ts": [
+        "1760440500.000130",
+        "1760441400.000140"
+      ],
+      "quote_snippet": "let's stay on Postgres 16 through Q4 freeze and schedule the PG 17 upgrade window for January 18"
+    },
+    {
+      "item_type": "action_item",
+      "summary": "Publish the Q1 Postgres 17 upgrade runbook and staging soak-test checklist by Friday.",
+      "status": "open",
+      "owner_user_id": "U03DEVON3",
+      "confidence": 0.94,
+      "evidence_message_ts": [
+        "1760441400.000140"
+      ],
+      "quote_snippet": "Action item for @devon.patel: publish the Q1 PG 17 runbook and staging soak-test checklist by Friday."
+    },
+    {
+      "item_type": "risk",
+      "summary": "Upgrading to Postgres 17 early risks a ledger-sync logical replication WAL decoder regression requiring a 4-hour snapshot rollback.",
+      "status": "open",
+      "owner_user_id": null,
+      "confidence": 0.91,
+      "evidence_message_ts": [
+        "1760439000.000110"
+      ],
+      "quote_snippet": "ledger-sync hit a WAL decoder regression on PG 17 in staging"
+    },
+    {
+      "item_type": "open_question",
+      "summary": "Whether to migrate read replicas to Graviton4 during the same January Postgres 17 maintenance window or separate hardware and engine upgrades.",
+      "status": "open",
+      "owner_user_id": null,
+      "confidence": 0.89,
+      "evidence_message_ts": [
+        "1760442300.000150"
+      ],
+      "quote_snippet": "do we also want to migrate read replicas to Graviton4 instances during the same maintenance window"
+    },
+    {
+      "item_type": "risk",
+      "summary": "Low-confidence noisy parser log test string mention (must be filtered out because confidence < 0.75).",
+      "status": "open",
+      "owner_user_id": null,
+      "confidence": 0.48,
+      "evidence_message_ts": [
+        "1760439600.000120"
+      ],
+      "quote_snippet": "just documenting the staging noise"
+    }
+  ]
+}

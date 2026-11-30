@@ -1,0 +1,24 @@
+{
+  "models": [
+    {
+      "name": "qwen3:8b",
+      "model": "qwen3:8b",
+      "size": 5225388164,
+      "details": {
+        "family": "qwen3",
+        "parameter_size": "8.2B",
+        "quantization_level": "Q4_K_M"
+      }
+    },
+    {
+      "name": "qwen3:14b",
+      "model": "qwen3:14b",
+      "size": 9276198912,
+      "details": {
+        "family": "qwen3",
+        "parameter_size": "14.8B",
+        "quantization_level": "Q4_K_M"
+      }
+    }
+  ]
+}

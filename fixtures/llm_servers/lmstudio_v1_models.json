@@ -1,0 +1,27 @@
+{
+  "models": [
+    {
+      "id": "qwen3-14b-instruct",
+      "type": "llm",
+      "state": "loaded",
+      "max_context_length": 32768,
+      "loaded_context_length": 16384,
+      "quantization": "Q4_K_M",
+      "capabilities": {
+        "trained_for_tool_use": true,
+        "vision": false
+      }
+    },
+    {
+      "id": "qwen3-8b-instruct",
+      "type": "llm",
+      "state": "not-loaded",
+      "max_context_length": 32768,
+      "quantization": "Q4_K_M",
+      "capabilities": {
+        "trained_for_tool_use": true,
+        "vision": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+data: {"id": "chatcmpl-lms-001", "object": "chat.completion.chunk", "model": "qwen3-14b-instruct", "choices": [{"index": 0, "delta": {"role": "assistant", "content": "For Project Phoenix caching, "}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-lms-001", "object": "chat.completion.chunk", "model": "qwen3-14b-instruct", "choices": [{"index": 0, "delta": {"content": "the team reversed Memcached and standardized on Valkey 8 with TLS [M1]."}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-lms-001", "object": "chat.completion.chunk", "model": "qwen3-14b-instruct", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+data: [DONE]

@@ -1,0 +1,4 @@
+{"model": "qwen3:8b", "created_at": "2026-10-18T10:00:00Z", "message": {"role": "assistant", "content": "The team decided to stay on Postgres 16 "}, "done": false}
+{"model": "qwen3:8b", "created_at": "2026-10-18T10:00:01Z", "message": {"role": "assistant", "content": "through the Q4 freeze [M4] "}, "done": false}
+{"model": "qwen3:8b", "created_at": "2026-10-18T10:00:02Z", "message": {"role": "assistant", "content": "due to a `ledger-sync` WAL decoder regression on PG 17 [M2]."}, "done": false}
+{"model": "qwen3:8b", "created_at": "2026-10-18T10:00:03Z", "message": {"role": "assistant", "content": ""}, "done": true, "done_reason": "stop", "prompt_eval_count": 412, "eval_count": 31}

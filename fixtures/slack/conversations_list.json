@@ -1,0 +1,93 @@
+{
+  "ok": true,
+  "channels": [
+    {
+      "id": "C01PLAT01",
+      "name": "eng-platform",
+      "is_channel": true,
+      "is_private": false,
+      "is_im": false,
+      "is_mpim": false,
+      "is_archived": false,
+      "topic": {
+        "value": "Core infrastructure, databases, and runtime reliability"
+      },
+      "purpose": {
+        "value": "Platform architecture decisions and engineering discussion"
+      }
+    },
+    {
+      "id": "C02INCID1",
+      "name": "incidents",
+      "is_channel": true,
+      "is_private": false,
+      "is_im": false,
+      "is_mpim": false,
+      "is_archived": false,
+      "topic": {
+        "value": "Active SEV1/SEV2 triage"
+      },
+      "purpose": {
+        "value": "Production incident response"
+      }
+    },
+    {
+      "id": "C03BOTS99",
+      "name": "deploy-alerts",
+      "is_channel": true,
+      "is_private": false,
+      "is_im": false,
+      "is_mpim": false,
+      "is_archived": false,
+      "topic": {
+        "value": "Automated CI/CD webhook feed"
+      },
+      "purpose": {
+        "value": "Bot deployment notifications"
+      }
+    },
+    {
+      "id": "G04ARCH01",
+      "name": "arch-council",
+      "is_channel": false,
+      "is_private": true,
+      "is_im": false,
+      "is_mpim": false,
+      "is_archived": false,
+      "topic": {
+        "value": "Quarterly technical RFC sign-offs"
+      },
+      "purpose": {
+        "value": "Private staff engineering architecture forum"
+      }
+    },
+    {
+      "id": "D01DM0001",
+      "name": "dm-sarah",
+      "is_channel": false,
+      "is_private": false,
+      "is_im": true,
+      "is_mpim": false,
+      "is_archived": false,
+      "user": "U02SARAH2"
+    },
+    {
+      "id": "C99OLD001",
+      "name": "legacy-monolith-2023",
+      "is_channel": true,
+      "is_private": false,
+      "is_im": false,
+      "is_mpim": false,
+      "is_archived": true,
+      "topic": {
+        "value": "Decommissioned"
+      },
+      "purpose": {
+        "value": "Archived channel"
+      }
+    }
+  ],
+  "response_metadata": {
+    "next_cursor": ""
+  }
+}

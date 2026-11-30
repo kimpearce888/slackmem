@@ -1,0 +1,39 @@
+# Rust build artifacts (keep Cargo.lock committed for binary reproducibility)
+/target/
+**/*.rs.bk
+*.pdb
+
+# Local encrypted data, indexes, and downloaded model weights
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.usearch
+/models/
+/.local/
+
+# Secrets and private test overrides
+.env
+.env.*
+*.key
+*.pem
+/fixtures/local_private/
+/tmp-profiles/
+
+# Packaging outputs
+*.deb
+*.rpm
+*.AppImage
+*.tar.gz
+*.zst
+/dist/
+/pkg/
+
+# Editor & OS clutter
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

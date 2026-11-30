@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "messages": [
+    {
+      "type": "message",
+      "user": "U02SARAH2",
+      "ts": "1760697600.000500",
+      "text": "Update on caching for Project Phoenix: after benchmarking p99 tail latency in <#C02INCID1|incidents>, we are reversing last week's Memcached choice and standardizing on Valkey 8 with TLS enabled. <@U01ALEX01> and <@U03DEVON3> signed off.",
+      "reactions": [
+        {
+          "name": "white_check_mark",
+          "users": [
+            "U01ALEX01",
+            "U03DEVON3"
+          ],
+          "count": 2
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "user": "U03DEVON3",
+      "ts": "1760524800.000400",
+      "text": "Quick note on ENG-402: raising the connection pool idle timeout from 30s to 120s eliminated the synthetic probe spikes in eu-west-1.",
+      "edited": {
+        "user": "U03DEVON3",
+        "ts": "1760524910.000000"
+      }
+    },
+    {
+      "type": "message",
+      "user": "U01ALEX01",
+      "ts": "1760524500.000300",
+      "text": "Investigating ENG-402 latency regression on checkout-api. Seeing 4% timeout spikes every 30 seconds right after connection pool churn."
+    },
+    {
+      "type": "message",
+      "user": "U04KENJI4",
+      "ts": "1760452800.000250",
+      "text": "Tacos at noon?"
+    },
+    {
+      "type": "message",
+      "subtype": "bot_message",
+      "bot_id": "B99DEPLOY",
+      "user": "U99BOT001",
+      "ts": "1760450000.000200",
+      "text": "Deployment #4821 succeeded on prod-us-east-1 (commit a1b2c3d)."
+    },
+    {
+      "type": "message",
+      "user": "U02SARAH2",
+      "ts": "1760438400.000100",
+      "thread_ts": "1760438400.000100",
+      "reply_count": 5,
+      "latest_reply": "1760442300.000150",
+      "text": "Should we upgrade our primary billing cluster to Postgres 17 before the Q4 freeze, or stay on Postgres 16 until January? Tagging <@U04KENJI4> and <@U03DEVON3>.",
+      "reactions": [
+        {
+          "name": "eyes",
+          "users": [
+            "U04KENJI4",
+            "U03DEVON3"
+          ],
+          "count": 2
+        }
+      ]
+    }
+  ],
+  "has_more": false,
+  "response_metadata": {
+    "next_cursor": ""
+  }
+}

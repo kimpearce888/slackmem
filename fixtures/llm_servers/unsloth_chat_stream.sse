@@ -1,0 +1,7 @@
+data: {"id": "chatcmpl-unsloth-001", "object": "chat.completion.chunk", "model": "unsloth/Qwen3-14B-GGUF", "choices": [{"index": 0, "delta": {"role": "assistant", "content": "@devon.patel owns publishing the Q1 Postgres 17 runbook "}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-unsloth-001", "object": "chat.completion.chunk", "model": "unsloth/Qwen3-14B-GGUF", "choices": [{"index": 0, "delta": {"content": "and staging soak-test checklist by Friday [M5]."}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-unsloth-001", "object": "chat.completion.chunk", "model": "unsloth/Qwen3-14B-GGUF", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+data: [DONE]
