@@ -1,0 +1,243 @@
+//! Core application bootstrap (PSD 4.4, tasks.json `P1-01`).
+//!
+//! [`ApplicationManager`] wires the minimal global shared services — XDG
+//! paths, the modular `config.toml` store and the Secret Service wrapper —
+//! into a single lifecycle owner. Feature modules attach themselves here from
+//! `P1-02` onward via the generated module registry; this module contains no
+//! feature logic whatsoever.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use thiserror::Error;
+use tracing::{info, warn};
+
+use crate::core::shared_services::config::{ConfigError, SlackMemConfig};
+use crate::core::shared_services::paths::{AppPaths, EnvLookup, PathsError, ProcessEnv};
+use crate::core::shared_services::secrets::{
+    DB_MASTER_KEY, InMemorySecretStore, Oo7SecretStore, SecretError, SecretStore, SecretValue,
+    SecretsBackend, generate_master_key,
+};
+
+#[derive(Debug, Error)]
+pub enum ApplicationError {
+    #[error(transparent)]
+    Paths(#[from] PathsError),
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
+    Secrets(#[from] SecretError),
+    #[error("I/O failure during bootstrap: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// Lifecycle owner of the SlackMem core services (PSD 4.4).
+pub struct ApplicationManager {
+    /// Resolved XDG directories and canonical artifact paths.
+    pub paths: AppPaths,
+    /// Loaded (or freshly initialized) modular configuration (PSD 5.2).
+    pub config: SlackMemConfig,
+    /// Active secret store (PSD 5.3).
+    pub secrets: Arc<dyn SecretStore>,
+    /// Which secret backend is actually in use (reported to the UI status
+    /// card; never the secret values themselves).
+    pub secrets_backend: SecretsBackend,
+}
+
+impl ApplicationManager {
+    /// Bootstrap from the real process environment and session keyring.
+    pub async fn bootstrap() -> Result<Self, ApplicationError> {
+        Self::bootstrap_from(&ProcessEnv, None).await
+    }
+
+    /// Fully testable bootstrap: inject an environment source and optionally
+    /// override the secret store (tests use [`InMemorySecretStore`]).
+    ///
+    /// Without an override this tries the Linux Secret Service via `oo7` and
+    /// degrades to the in-memory store with a loud warning when no session
+    /// keyring is reachable (headless CI) — configuration and search keep
+    /// working, matching the PRD's degraded-mode resilience stance.
+    pub async fn bootstrap_from(
+        env: &dyn EnvLookup,
+        secrets_override: Option<Arc<dyn SecretStore>>,
+    ) -> Result<Self, ApplicationError> {
+        let paths = AppPaths::resolve_from(env)?;
+        paths.ensure_created()?;
+
+        let config_path = paths.config_file();
+        let first_run = !config_path.exists();
+        let config = SlackMemConfig::load(&config_path)?;
+        if first_run {
+            // Persist the default document immediately so users (and the
+            // onboarding flow at P1-03+) always see a canonical file.
+            config.save(&config_path)?;
+            info!(path = %config_path.display(), "initialized default config.toml");
+        }
+
+        let (secrets, secrets_backend) = match secrets_override {
+            Some(store) => (store, SecretsBackend::InMemory),
+            None => match Oo7SecretStore::open().await {
+                Ok(store) => (
+                    Arc::new(store) as Arc<dyn SecretStore>,
+                    SecretsBackend::LinuxSecretService,
+                ),
+                Err(err) => {
+                    warn!(
+                        %err,
+                        "Linux Secret Service unreachable; falling back to the in-memory store \
+                         (secrets will NOT persist for this session)"
+                    );
+                    (
+                        Arc::new(InMemorySecretStore::new()) as Arc<dyn SecretStore>,
+                        SecretsBackend::InMemory,
+                    )
+                }
+            },
+        };
+
+        Ok(Self {
+            paths,
+            config,
+            secrets,
+            secrets_backend,
+        })
+    }
+
+    /// Absolute path of the active `config.toml` (PSD 5.2).
+    pub fn config_path(&self) -> PathBuf {
+        self.paths.config_file()
+    }
+
+    /// Fetch or create the 32-byte SQLCipher master key (PSD 5.3).
+    ///
+    /// Generated once with a CSPRNG, stored only in the secret store, and
+    /// passed to `PRAGMA key = "x'<hex>'"` by the storage feature at `P2-01`.
+    pub async fn ensure_master_key(&self) -> Result<SecretValue, ApplicationError> {
+        if let Some(existing) = self.secrets.get(DB_MASTER_KEY).await? {
+            return Ok(existing);
+        }
+        let key = generate_master_key()?;
+        self.secrets.set(DB_MASTER_KEY, key.clone()).await?;
+        Ok(key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::shared_services::paths::MockEnv;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static DIR_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+    fn unique_root() -> PathBuf {
+        let n = DIR_SEQ.fetch_add(1, Ordering::SeqCst);
+        std::env::temp_dir().join(format!("slackmem-app-bootstrap-{}-{n}", std::process::id()))
+    }
+
+    #[tokio::test]
+    async fn bootstrap_creates_dirs_config_and_master_key() {
+        let root = unique_root();
+        let env = MockEnv::new(&[
+            ("HOME", root.to_str().expect("utf8 root")),
+            (
+                "XDG_DATA_HOME",
+                root.join("data").to_str().expect("utf8 data"),
+            ),
+        ]);
+        let store = Arc::new(InMemorySecretStore::new());
+
+        let manager = ApplicationManager::bootstrap_from(&env, Some(store.clone() as _))
+            .await
+            .expect("bootstrap succeeds");
+
+        assert!(manager.paths.config_dir.is_dir());
+        assert!(manager.paths.data_dir.is_dir());
+        assert!(manager.paths.models_dir.is_dir());
+        assert_eq!(manager.secrets_backend, SecretsBackend::InMemory);
+        assert!(
+            manager.config_path().exists(),
+            "first run must write config.toml"
+        );
+
+        // Master key lifecycle: created once, then stable across calls.
+        let first = manager
+            .ensure_master_key()
+            .await
+            .expect("master key created");
+        let second = manager
+            .ensure_master_key()
+            .await
+            .expect("master key fetched");
+        assert_eq!(first.expose(), second.expose());
+        assert_eq!(first.expose().len(), 64);
+
+        // The key really lives in the store, not just in memory of the manager.
+        let stored = store.get(DB_MASTER_KEY).await.unwrap().expect("stored");
+        assert_eq!(stored.expose(), first.expose());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn bootstrap_survives_without_any_xdg_overrides() {
+        let root = unique_root();
+        let env = MockEnv::new(&[("HOME", root.to_str().expect("utf8 root"))]);
+        let manager =
+            ApplicationManager::bootstrap_from(&env, Some(Arc::new(InMemorySecretStore::new())))
+                .await
+                .expect("bootstrap with bare HOME");
+
+        assert_eq!(
+            manager.paths.config_dir,
+            root.join(".config").join("slackmem")
+        );
+        assert_eq!(
+            manager.paths.data_dir,
+            root.join(".local").join("share").join("slackmem")
+        );
+        assert!(manager.config_path().exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn config_edits_persist_across_bootstrap() {
+        let root = unique_root();
+        let env = MockEnv::new(&[
+            ("HOME", root.to_str().expect("utf8 root")),
+            (
+                "XDG_CONFIG_HOME",
+                root.join("cfg").to_str().expect("utf8 cfg"),
+            ),
+        ]);
+
+        {
+            let mut manager = ApplicationManager::bootstrap_from(
+                &env,
+                Some(Arc::new(InMemorySecretStore::new())),
+            )
+            .await
+            .expect("first bootstrap");
+            manager.config.set_enabled("llm_providers", true);
+            manager.config.set_value(
+                "llm_providers",
+                "active_preset",
+                toml::Value::String("ollama".into()),
+            );
+            manager.config.save(&manager.config_path()).expect("save");
+        }
+
+        let manager =
+            ApplicationManager::bootstrap_from(&env, Some(Arc::new(InMemorySecretStore::new())))
+                .await
+                .expect("second bootstrap");
+        assert!(manager.config.is_enabled("llm_providers", false));
+        assert_eq!(
+            manager.config.get_string("llm_providers", "active_preset"),
+            Some("ollama")
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

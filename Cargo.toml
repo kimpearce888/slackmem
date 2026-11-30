@@ -1,0 +1,57 @@
+[package]
+name = "slackmem"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+build = "build.rs"
+description = "Local-first, API-less AI Slack memory & knowledge platform for Linux"
+repository = "https://github.com/kimpearce888/slackmem"
+
+[build-dependencies]
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+walkdir = "2.5"
+
+[dependencies]
+async-trait = "0.1"
+tokio = { version = "1.45", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "cookies"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+rusqlite = { version = "0.42.0", features = ["bundled-sqlcipher-vendored-openssl", "modern_sqlite"] }
+usearch = "2.17"
+# PSD 5.1 locked `fastembed 7.8.0 (qwen3-text, hf-hub)`. Upstream 7.8.0 ships no
+# `qwen3-text` feature: Qwen3 embedding/reranker models are selected at runtime via
+# fastembed's model registry (locked-spec intent preserved; see PROGRESS.md).
+fastembed = { version = "7.8.0", default-features = false, features = ["hf-hub", "fancy-regex"] }
+# PSD 5.1 locks `chromiumoxide 0.9.1 (tokio-runtime)`. Upstream 0.9.1 is
+# tokio-only (no runtime feature); we disable defaults and select `rustls`
+# TLS to preserve the locked zero-OpenSSL/no-native-tls security posture.
+chromiumoxide = { version = "0.9.1", default-features = false, features = ["bytes", "rustls", "zip8"] }
+relm4 = { version = "0.11.0", features = ["libadwaita"] }
+relm4-components = "0.11.0"
+# PSD 5.1 pins `gtk4 0.9` / `libadwaita 0.7`, but the locked `relm4 0.11.0` is
+# built against `gtk4 ^0.11` / `libadwaita ^0.9`; a crate graph cannot link two
+# versions of the same `links = "gtk-4"` native library. We therefore follow
+# relm4 0.11.0's API pair while keeping the PSD's minimum GTK4 4.14+ /
+# Libadwaita 1.5+ system-library targets (see PROGRESS.md).
+gtk4 = { version = "0.11", features = ["v4_14"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }
+oo7 = { version = "0.4", default-features = false, features = ["tokio", "native_crypto"] }
+ashpd = { version = "0.11", default-features = false, features = ["tokio"] }
+zbus = "5.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1.11"
+sha2 = "0.10"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# CSPRNG for the 32-byte SQLCipher master key (PSD 5.3 `db_master_key`).
+getrandom = "0.3"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

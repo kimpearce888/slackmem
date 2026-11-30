@@ -6,7 +6,7 @@
     "description": "Initialize Cargo.toml with PSD-locked dependencies, src/main.rs entry point, core application bootstrap, XDG path resolver, config.toml serde schema, and oo7 Linux Secret Service wrapper with in-memory test mock.",
     "depends_on": [],
     "verification": "cargo test core:: && ./scripts/verify.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P1-02",
