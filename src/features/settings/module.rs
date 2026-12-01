@@ -240,8 +240,13 @@ mod tests {
         // explorer). The one status pill belongs to
         // collection.realtime_sync (PSD 4.3 gives the live Sync pill to
         // that subfeature, not to settings).
-        assert_eq!(plan.nav.len(), 1);
-        assert_eq!(plan.nav[0].module_id, "search.search_explorer");
+        assert_eq!(plan.nav.len(), 2);
+        let nav_ids: Vec<&str> = plan.nav.iter().map(|page| page.module_id).collect();
+        assert!(
+            nav_ids.contains(&"search.search_explorer"),
+            "the Search page (P3-04)"
+        );
+        assert!(nav_ids.contains(&"qa.ask_view"), "the Ask page (P4-03)");
         assert_eq!(plan.status_pills.len(), 1);
         assert_eq!(plan.status_pills[0].module_id, "collection.realtime_sync");
         assert_eq!(plan.drawer.len(), 1);

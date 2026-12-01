@@ -783,6 +783,80 @@ impl FeatureModule for LlmProvidersManager {
     }
 
     async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // PSD 4.1 down-flow: publish the active provider's streaming chat
+        // through the CORE llm bridge so the qa Ask View streams answers
+        // with NO cross-feature code imports. Resolution happens here (a
+        // failure or missing provider publishes a failing closure — the
+        // Ask View shows its offline banner, never a panic).
+        let provider = match self.resolve_active_provider().await {
+            Ok(provider) => Some(provider),
+            Err(err) => {
+                warn!(
+                    module = self.manifest().id,
+                    error = %err,
+                    "no active LLM provider — Ask View will show its offline banner"
+                );
+                None
+            }
+        };
+        let stream: crate::core::shared_services::llm_bridge::StreamAnswerFn = Arc::new(
+            move |system: &str, user: &str| {
+                let provider = provider.clone();
+                let system = system.to_string();
+                let user = user.to_string();
+                Box::pin(async move {
+                    let provider =
+                        provider.ok_or_else(|| "no LLM provider connected".to_string())?;
+                    // Model discovery at ask time (the model list is the
+                    // server's live state, not a start-time snapshot).
+                    let models = provider
+                        .discover_models()
+                        .await
+                        .map_err(|err| err.to_string())?;
+                    let model_id = models
+                        .first()
+                        .map(|model| model.id.clone())
+                        .ok_or_else(|| "provider exposes no models".to_string())?;
+                    let request = ChatRequest {
+                        model_id,
+                        messages: vec![
+                            ChatMessage::new(ChatRole::System, system),
+                            ChatMessage::new(ChatRole::User, user),
+                        ],
+                        temperature: None,
+                        max_tokens: None,
+                        context_window: None,
+                        json_schema: None,
+                    };
+                    let raw = provider.stream_chat(request).await.map_err(|err| err.to_string())?;
+                    let (tx, rx) = tokio::sync::mpsc::channel::<
+                        crate::core::shared_services::llm_bridge::LlmStreamEvent,
+                    >(64);
+                    tokio::spawn(async move {
+                        let mut raw = raw;
+                        while let Some(chunk) = raw.recv().await {
+                            let event = match chunk {
+                                Ok(ChatStreamChunk::Delta { text }) => {
+                                    crate::core::shared_services::llm_bridge::LlmStreamEvent::Delta(text)
+                                }
+                                Ok(ChatStreamChunk::Done { finish_reason }) => {
+                                    crate::core::shared_services::llm_bridge::LlmStreamEvent::Done { finish_reason }
+                                }
+                                Err(err) => {
+                                    tracing::warn!(error = %err, "LLM stream error — closing stream");
+                                    break;
+                                }
+                            };
+                            if tx.send(event).await.is_err() {
+                                break; // view dropped the receiver
+                            }
+                        }
+                    });
+                    Ok(rx)
+                })
+            },
+        );
+        crate::core::shared_services::llm_bridge::publish_stream_answer(stream);
         info!(module = self.manifest().id, "LLM provider hub started");
         Ok(())
     }

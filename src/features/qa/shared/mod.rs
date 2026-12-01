@@ -85,6 +85,11 @@ pub struct TaggedMessage {
     pub text: String,
     /// The chunk this message came from (drawer jump target).
     pub chunk_id: i64,
+    /// Channel the chunk belongs to (drawer jump target).
+    pub channel_id: String,
+    /// Thread root ts when the chunk is part of a thread (drawer jump
+    /// target; `None` for channel-level chunks).
+    pub thread_ts: Option<String>,
 }
 
 /// A framed transcript, ready to embed in a prompt.

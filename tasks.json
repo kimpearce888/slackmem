@@ -261,7 +261,7 @@
       "P4-02"
     ],
     "verification": "cargo test ask_view && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P5-01",

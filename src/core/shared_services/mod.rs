@@ -6,8 +6,10 @@
 //! - [`secrets`] — Linux Secret Service wrapper via `oo7` (`SecretStore`),
 //!   plus the PSD-mandated in-memory test mock.
 
+pub mod answer_bridge;
 pub mod config;
 pub mod database_host;
+pub mod llm_bridge;
 pub mod paths;
 pub mod retrieval;
 pub mod secrets;

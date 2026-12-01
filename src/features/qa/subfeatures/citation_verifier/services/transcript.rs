@@ -57,10 +57,10 @@ pub fn build_transcript(
         .map(|index| format!("?{index}"))
         .collect::<Vec<_>>()
         .join(", ");
-    let bodies: Vec<(i64, String, i64)> = host
+    let bodies: Vec<(i64, String, i64, String, Option<String>)> = host
         .with_connection(|connection| {
             let mut statement = connection.prepare(&format!(
-                "SELECT id, body, start_ts_ms FROM chunks
+                "SELECT id, body, start_ts_ms, channel_id, thread_ts FROM chunks
                  WHERE id IN ({placeholders}) AND workspace_id = ?{}",
                 chunk_ids.len() + 1
             ))?;
@@ -70,6 +70,8 @@ pub fn build_transcript(
                         row.get::<_, i64>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, i64>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, Option<String>>(4)?,
                     ))
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -78,7 +80,7 @@ pub fn build_transcript(
                 .enumerate()
                 .map(|(rank, id)| (*id, rank))
                 .collect();
-            rows.sort_by_key(|(id, _, _)| position.get(id).copied().unwrap_or(usize::MAX));
+            rows.sort_by_key(|(id, _, _, _, _)| position.get(id).copied().unwrap_or(usize::MAX));
             Ok(rows)
         })
         .map_err(|err| err.to_string())?;
@@ -106,7 +108,7 @@ pub fn build_transcript(
     };
 
     let mut messages = Vec::new();
-    for (chunk_id, body, start_ts_ms) in &bodies {
+    for (chunk_id, body, start_ts_ms, channel_id, thread_ts) in &bodies {
         let date = date_for(*chunk_id, *start_ts_ms);
         for line in body.lines() {
             let Some((author, text)) = parse_line(line) else {
@@ -125,6 +127,8 @@ pub fn build_transcript(
                 author,
                 text,
                 chunk_id: *chunk_id,
+                channel_id: channel_id.clone(),
+                thread_ts: thread_ts.clone(),
             });
         }
     }

@@ -22,6 +22,9 @@ use crate::core::module_registry::{
     FeatureManager, FeatureModule, ManagerCore, ModuleContext, ModuleError, ModuleManifest,
     ModuleMigration,
 };
+use crate::core::shared_services::answer_bridge::{
+    publish_answer_pipeline, AnswerLite, CitedMessageLite, PreparedPromptLite,
+};
 use crate::core::shared_services::retrieval::take_search_and_rank;
 use crate::features::qa::shared::{
     CitationVerifierHandle, EngineHandle, PreparedPrompt, QaMode, Verification,
@@ -225,6 +228,102 @@ impl FeatureModule for QaManager {
     }
 
     async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // PSD 4.1 down-flow: publish the prompt-preparation pipeline
+        // (retrieval → [Mx] transcript → mode template) through the CORE
+        // answer bridge so the Ask View reaches it with NO cross-feature
+        // code imports. Everything captured is clonable: the retrieval
+        // slot closure, the verifier handle, and mode data.
+        let verifier = self.verifier_handle();
+        let verifier_for_prepare = verifier.clone();
+        let search_and_rank = self.search_and_rank.clone();
+        let prepare: crate::core::shared_services::answer_bridge::PreparePromptFn =
+            Arc::new(move |workspace_id: &str, query: &str, mode: &str| {
+                let verifier = verifier_for_prepare.clone();
+                let search_and_rank = search_and_rank.clone();
+                let workspace_id = workspace_id.to_string();
+                let query = query.to_string();
+                let mode = QaMode::parse(mode);
+                Box::pin(async move {
+                    let qa_mode = mode;
+                    let ranked = match &search_and_rank {
+                        Some(pipeline) => pipeline(&workspace_id, &query).await.unwrap_or_default(),
+                        None => Vec::new(),
+                    };
+                    let chunk_ids: Vec<i64> =
+                        ranked.iter().map(|chunk| chunk.chunk_id).collect();
+                    let date_labels = ranked
+                        .iter()
+                        .map(|chunk| {
+                            (
+                                chunk.chunk_id,
+                                super::shared::utc_date_label(chunk.start_ts_ms),
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    let verifier = verifier.ok_or_else(|| {
+                        "citation verifier subfeature unavailable".to_string()
+                    })?;
+                    let transcript = (verifier.build_transcript)(
+                        &workspace_id,
+                        &chunk_ids,
+                        &date_labels,
+                    )
+                    .await?;
+                    let messages = transcript
+                        .messages
+                        .iter()
+                        .map(|message| CitedMessageLite {
+                            tag: message.tag.clone(),
+                            ts_label: message.ts_label.clone(),
+                            author: message.author.clone(),
+                            text: message.text.clone(),
+                            chunk_id: message.chunk_id,
+                            channel_id: message.channel_id.clone(),
+                            thread_ts: message.thread_ts.clone(),
+                        })
+                        .collect::<Vec<_>>();
+                    Ok(PreparedPromptLite {
+                        mode: qa_mode.as_str().to_string(),
+                        system: format!(
+                            "{}\n\nCitation rules: cite messages as [M1], [M2], … using ONLY \
+                             the tags present in the <slack_transcript> block. Never invent tags.",
+                            QaMode::system_instructions(qa_mode)
+                        ),
+                        user: format!(
+                            "{}\n\n{}\n\nAnswer with [Mx] citations.",
+                            QaMode::user_framing(qa_mode, &query),
+                            transcript.framed
+                        ),
+                        max_tag: transcript.max_tag,
+                        messages,
+                        workspace_id,
+                    })
+                })
+            });
+        let finalize: crate::core::shared_services::answer_bridge::FinalizeAnswerFn = Arc::new(
+            move |max_tag: usize, raw: &str| {
+                let verifier = verifier.clone();
+                let raw = raw.to_string();
+                Box::pin(async move {
+                    match verifier {
+                        Some(verifier) => {
+                            let verification = (verifier.verify)(&raw, max_tag).await;
+                            AnswerLite {
+                                text: verification.text,
+                                invalid_tags: verification.invalid_tags,
+                                stripped: verification.stripped,
+                            }
+                        }
+                        None => AnswerLite {
+                            text: raw,
+                            invalid_tags: Vec::new(),
+                            stripped: 0,
+                        },
+                    }
+                })
+            },
+        );
+        publish_answer_pipeline(prepare, finalize);
         info!(module = self.manifest().id, "QA manager started");
         Ok(())
     }
@@ -359,6 +458,8 @@ mod tests {
                                 author: "test".to_string(),
                                 text: format!("message for chunk {id}"),
                                 chunk_id: *id,
+                                channel_id: "C01PLAT01".to_string(),
+                                thread_ts: None,
                             })
                             .collect::<Vec<_>>();
                         let rows = messages
