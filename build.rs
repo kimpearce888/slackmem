@@ -433,9 +433,15 @@ fn codegen(modules: &[DiscoveredModule], order: &[usize]) -> String {
     for &i in &enabled_order {
         let module = &modules[i];
         let local = format!("m_{}", sanitize_ident(module.id()));
+        // Only managers that receive children need `mut`; leaves bind immutably
+        // (clippy denies redundant `mut` in the generated wiring too).
+        let has_children = enabled_order
+            .iter()
+            .any(|&j| modules[j].parent() == Some(module.id()));
+        let binding = if has_children { "let mut" } else { "let" };
         let _ = writeln!(
             out,
-            "    let mut {local} = {}::module::{}::new();",
+            "    {binding} {local} = {}::module::{}::new();",
             module.mod_path(),
             module.manifest.module.entry_struct
         );

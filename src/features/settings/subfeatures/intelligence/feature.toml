@@ -1,0 +1,20 @@
+[module]
+id = "settings.intelligence"
+name = "Intelligence Settings Tab"
+version = "1.0.0"
+kind = "subfeature"
+parent = "settings"
+entry_struct = "IntelligenceTabModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["settings"]
+optional = []
+
+[capabilities]
+provides = ["settings.tab:intelligence"]
+ui_slots = ["preferences.page"]

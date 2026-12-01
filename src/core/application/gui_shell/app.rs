@@ -531,76 +531,68 @@ mod tests {
         ShellPlan::build(&ledger)
     }
 
-    /// Widget-tree smoke test: skipped automatically when no GDK backend is
-    /// reachable (plain CI), runs fully under `GDK_BACKEND=broadway`.
+    /// Widget-tree smoke test: runs on the GTK test funnel when a GDK display
+    /// is available (Xvfb / broadway), skips on plain headless CI.
     #[test]
     fn shell_assembles_with_fake_module_slots() {
-        if gtk4::init().is_err() {
-            eprintln!("skipping: no usable GDK backend in this environment");
-            return;
-        }
-        let _ = adw::init();
+        crate::core::application::gtk_test::run(move || {
+            let widgets = assemble_shell(&rich_plan());
 
-        let widgets = assemble_shell(&rich_plan());
+            // nav.primary: exactly the contributed pages, in order.
+            assert!(widgets.nav_stack.child_by_name("assistant").is_some());
+            assert!(widgets.nav_stack.child_by_name("getting-started").is_none());
+            assert_eq!(
+                widgets
+                    .nav_stack
+                    .visible_child_name()
+                    .map(|s| s.to_string()),
+                Some("assistant".to_string()),
+                "first contributed nav page must be visible"
+            );
 
-        // nav.primary: exactly the contributed pages, in order.
-        assert!(widgets.nav_stack.child_by_name("assistant").is_some());
-        assert!(widgets.nav_stack.child_by_name("getting-started").is_none());
-        assert_eq!(
-            widgets
-                .nav_stack
-                .visible_child_name()
-                .map(|s| s.to_string()),
-            Some("assistant".to_string()),
-            "first contributed nav page must be visible"
-        );
+            // drawer.inspector: page mounted, drawer starts hidden.
+            assert!(
+                widgets
+                    .drawer_stack
+                    .child_by_name("search.search_explorer")
+                    .is_some()
+            );
+            assert!(!widgets.drawer_split.shows_sidebar());
 
-        // drawer.inspector: page mounted, drawer starts hidden.
-        assert!(
+            // Open/focus + close cycle (the OpenThreadDrawer update path).
             widgets
                 .drawer_stack
-                .child_by_name("search.search_explorer")
-                .is_some()
-        );
-        assert!(!widgets.drawer_split.shows_sidebar());
+                .set_visible_child_name("search.search_explorer");
+            widgets.drawer_split.set_show_sidebar(true);
+            assert!(widgets.drawer_split.shows_sidebar());
+            widgets.drawer_split.set_show_sidebar(false);
+            assert!(!widgets.drawer_split.shows_sidebar());
 
-        // Open/focus + close cycle (the OpenThreadDrawer update path).
-        widgets
-            .drawer_stack
-            .set_visible_child_name("search.search_explorer");
-        widgets.drawer_split.set_show_sidebar(true);
-        assert!(widgets.drawer_split.shows_sidebar());
-        widgets.drawer_split.set_show_sidebar(false);
-        assert!(!widgets.drawer_split.shows_sidebar());
-
-        // status card: the pill factory got mounted into the bottom card.
-        let card = build_status_card(&rich_plan());
-        let title = card.first_child().expect("card has children");
-        let pills_box = title.next_sibling().expect("pills box follows title");
-        assert_eq!(pills_box.observe_children().n_items(), 1);
+            // status card: the pill factory got mounted into the bottom card.
+            let card = build_status_card(&rich_plan());
+            let title = card.first_child().expect("card has children");
+            let pills_box = title.next_sibling().expect("pills box follows title");
+            assert_eq!(pills_box.observe_children().n_items(), 1);
+        });
     }
 
     #[test]
     fn shell_assembles_empty_registry_without_pages() {
-        if gtk4::init().is_err() {
-            eprintln!("skipping: no usable GDK backend in this environment");
-            return;
-        }
-        let _ = adw::init();
+        crate::core::application::gtk_test::run(|| {
+            let widgets = assemble_shell(&ShellPlan::default());
 
-        let widgets = assemble_shell(&ShellPlan::default());
-
-        assert_eq!(
-            widgets
-                .nav_stack
-                .visible_child_name()
-                .map(|s| s.to_string()),
-            Some("getting-started".to_string()),
-            "shell-owned empty state must cover a featureless registry"
-        );
-        assert!(
-            widgets.drawer_stack.child_by_name("drawer-empty").is_some(),
-            "drawer host must show its placeholder when nothing contributes"
-        );
+            assert_eq!(
+                widgets
+                    .nav_stack
+                    .visible_child_name()
+                    .map(|s| s.to_string()),
+                Some("getting-started".to_string()),
+                "shell-owned empty state must cover a featureless registry"
+            );
+            assert!(
+                widgets.drawer_stack.child_by_name("drawer-empty").is_some(),
+                "drawer host must show its placeholder when nothing contributes"
+            );
+        });
     }
 }

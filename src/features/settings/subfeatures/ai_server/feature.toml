@@ -1,0 +1,20 @@
+[module]
+id = "settings.ai_server"
+name = "AI Server Settings Tab"
+version = "1.0.0"
+kind = "subfeature"
+parent = "settings"
+entry_struct = "AiServerTabModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["settings"]
+optional = []
+
+[capabilities]
+provides = ["settings.tab:ai_server"]
+ui_slots = ["preferences.page"]

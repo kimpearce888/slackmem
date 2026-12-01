@@ -1,0 +1,19 @@
+[module]
+id = "settings"
+name = "Settings Hub"
+version = "1.0.0"
+kind = "feature"
+entry_struct = "SettingsManager"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = []
+optional = []
+
+[capabilities]
+provides = ["settings.hub"]
+ui_slots = []

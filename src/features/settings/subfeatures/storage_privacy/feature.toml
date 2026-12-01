@@ -1,0 +1,20 @@
+[module]
+id = "settings.storage_privacy"
+name = "Storage & Privacy Settings Tab"
+version = "1.0.0"
+kind = "subfeature"
+parent = "settings"
+entry_struct = "StoragePrivacyTabModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["settings"]
+optional = []
+
+[capabilities]
+provides = ["settings.tab:storage_privacy"]
+ui_slots = ["preferences.page"]

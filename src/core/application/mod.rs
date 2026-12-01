@@ -13,6 +13,8 @@ use thiserror::Error;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
+#[cfg(test)]
+pub(crate) mod gtk_test;
 pub mod gui_shell;
 pub mod ui_slots;
 

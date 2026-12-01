@@ -39,7 +39,7 @@
       "P1-03"
     ],
     "verification": "cargo test features::settings && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P1-05",
