@@ -8,7 +8,7 @@
 //! invalidation: locate the chunks carrying the mutated message ts, purge
 //! them, and re-chunk the whole channel (PSD 6.2).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use rusqlite::params;
 use tracing::info;
@@ -20,21 +20,18 @@ use crate::features::indexing::shared::chunker::{chunk_channel, content_hash, Ch
 /// The chunker pipeline as a shareable service (PSD 4.1 payload).
 #[derive(Clone)]
 pub struct ChunkerService {
-    inner: Arc<Mutex<Option<Arc<DatabaseHost>>>>,
+    host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
 }
 
 impl ChunkerService {
-    pub fn new(host: Option<Arc<DatabaseHost>>) -> Self {
-        Self {
-            inner: Arc::new(Mutex::new(host)),
-        }
+    pub fn new(host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>) -> Self {
+        Self { host_slot }
     }
 
     fn host(&self) -> Result<Arc<DatabaseHost>, ModuleError> {
-        self.inner
-            .lock()
-            .expect("host lock")
-            .clone()
+        self.host_slot
+            .get()
+            .cloned()
             .ok_or_else(|| ModuleError::Init("database host unavailable".into()))
     }
 

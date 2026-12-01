@@ -55,9 +55,9 @@ impl FeatureModule for ChunkerModule {
     }
 
     async fn init(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
-        self.service = Some(services::ChunkerService::new(
-            ctx.database_host_slot.get().cloned(),
-        ));
+        self.service = Some(services::ChunkerService::new(Arc::clone(
+            &ctx.database_host_slot,
+        )));
         info!(
             module = self.manifest().id,
             "Thread-atomic chunker initialized"

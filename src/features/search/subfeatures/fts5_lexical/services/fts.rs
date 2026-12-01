@@ -8,7 +8,7 @@
 //! * **synchronous BM25 Top-50 retrieval** with structured pre-filtering
 //!   (PSD 6.2 shared-layer parser: `#channel`, `@user`, `from:`/`to:`).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use rusqlite::types::Value;
 use rusqlite::params_from_iter;
@@ -53,23 +53,24 @@ pub const FTS_SCHEMA_V1: crate::core::module_registry::ModuleMigration =
     };
 
 /// The lexical scorer as a shareable service (PSD 4.1 payload).
+///
+/// Holds the composition-root `OnceLock` slot (not a snapshot) so the
+/// DatabaseHost is resolved LAZILY at first use — migrations fill the
+/// slot after module init (a lesson the P4-02 QA harness surfaced).
 #[derive(Clone)]
 pub struct FtsService {
-    inner: Arc<Mutex<Option<Arc<DatabaseHost>>>>,
+    host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
 }
 
 impl FtsService {
-    pub fn new(host: Option<Arc<DatabaseHost>>) -> Self {
-        Self {
-            inner: Arc::new(Mutex::new(host)),
-        }
+    pub fn new(host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>) -> Self {
+        Self { host_slot }
     }
 
     fn host(&self) -> Result<Arc<DatabaseHost>, ModuleError> {
-        self.inner
-            .lock()
-            .expect("host lock")
-            .clone()
+        self.host_slot
+            .get()
+            .cloned()
             .ok_or_else(|| ModuleError::Init("database host unavailable".into()))
     }
 

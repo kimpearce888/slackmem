@@ -35,17 +35,18 @@ fn token_estimate(text: &str) -> u64 {
 /// The reranker as a shareable service (PSD 4.1 payload).
 #[derive(Clone)]
 pub struct RerankerService {
-    inner: Arc<Mutex<Option<Arc<DatabaseHost>>>>,
+    /// Composition-root slot — resolved LAZILY (see VectorIndexer note).
+    host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
     backend: Arc<Mutex<Box<dyn RerankBackend>>>,
 }
 
 impl RerankerService {
     pub fn new(
-        host: Option<Arc<DatabaseHost>>,
+        host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
         backend: Box<dyn RerankBackend>,
     ) -> Self {
         Self {
-            inner: Arc::new(Mutex::new(host)),
+            host_slot,
             backend: Arc::new(Mutex::new(backend)),
         }
     }
@@ -56,10 +57,9 @@ impl RerankerService {
     }
 
     fn host(&self) -> Result<Arc<DatabaseHost>, ModuleError> {
-        self.inner
-            .lock()
-            .expect("host lock")
-            .clone()
+        self.host_slot
+            .get()
+            .cloned()
             .ok_or_else(|| ModuleError::Init("database host unavailable".into()))
     }
 

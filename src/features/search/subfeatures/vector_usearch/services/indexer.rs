@@ -48,7 +48,9 @@ fn hnsw_options() -> usearch::IndexOptions {
 /// The vector indexer as a shareable service (PSD 4.1 payload).
 #[derive(Clone)]
 pub struct VectorIndexer {
-    inner: Arc<Mutex<Option<Arc<DatabaseHost>>>>,
+    /// Composition-root slot — resolved LAZILY (migrations fill it after
+    /// module init; the P4-02 QA harness surfaced the snapshot bug).
+    host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
     backend: Arc<Mutex<Box<dyn EmbeddingBackend>>>,
     index_path: PathBuf,
     index: Arc<Mutex<Option<Arc<usearch::Index>>>>,
@@ -56,12 +58,12 @@ pub struct VectorIndexer {
 
 impl VectorIndexer {
     pub fn new(
-        host: Option<Arc<DatabaseHost>>,
+        host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
         index_path: PathBuf,
         backend: Box<dyn EmbeddingBackend>,
     ) -> Self {
         Self {
-            inner: Arc::new(Mutex::new(host)),
+            host_slot,
             backend: Arc::new(Mutex::new(backend)),
             index_path,
             index: Arc::new(Mutex::new(None)),
@@ -69,10 +71,9 @@ impl VectorIndexer {
     }
 
     fn host(&self) -> Result<Arc<DatabaseHost>, ModuleError> {
-        self.inner
-            .lock()
-            .expect("host lock")
-            .clone()
+        self.host_slot
+            .get()
+            .cloned()
             .ok_or_else(|| ModuleError::Init("database host unavailable".into()))
     }
 

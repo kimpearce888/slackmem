@@ -74,7 +74,7 @@ impl FeatureModule for RerankerQwen3Module {
             .join("models")
             .join("qwen3-reranker-0.6b");
         self.service = Some(Arc::new(RerankerService::new(
-            ctx.database_host_slot.get().cloned(),
+            Arc::clone(&ctx.database_host_slot),
             Box::new(FastembedReranker::new(model_dir, QWEN3_RERANKER_REPO)),
         )));
         info!(
@@ -155,7 +155,7 @@ mod tests {
         run_database_migrations(&registry, &ctx).await.expect("migrations");
         let host = ctx.database_host_slot.get().cloned().expect("host");
         let service = Arc::new(RerankerService::new(
-            Some(Arc::clone(&host)),
+            Arc::clone(&ctx.database_host_slot),
             Box::new(services::backend::DeterministicReranker),
         ));
         (ctx, host, registry, service)

@@ -17,6 +17,9 @@ use crate::core::module_registry::{
     ModuleMigration,
 };
 
+use crate::core::shared_services::retrieval::{
+    publish_search_and_rank, RankedChunkLite,
+};
 use super::shared::retriever::{publish_retriever, HybridRetriever, ScorerHandle};
 use super::shared::{FusedHit, LexicalSearchHandle, RankedChunk, RerankerHandle};
 use super::shared::VectorSearchHandle;
@@ -119,11 +122,18 @@ impl SearchManager {
     ) -> Result<Vec<RankedChunk>, SearchError> {
         let fused = self.retrieve(workspace_id, raw_query).await?;
         match self.reranker_handle() {
-            Some(handle) => (handle.rerank)(workspace_id, raw_query, fused)
-                .await
-                .map_err(|err| {
-                    SearchError::Pipeline(crate::core::module_registry::ModuleError::Init(err))
-                }),
+            Some(handle) => match (handle.rerank)(workspace_id, raw_query, fused.clone()).await {
+                Ok(ranked) => Ok(ranked),
+                // Reranker errors degrade to fused RRF order (PSD 6.2).
+                Err(_) => Ok(fused
+                    .into_iter()
+                    .map(|hit| RankedChunk {
+                        chunk_id: hit.hit.chunk_id,
+                        start_ts_ms: hit.hit.start_ts_ms,
+                        score: hit.rrf_score as f32,
+                    })
+                    .collect()),
+            },
             None => Ok(fused
                 .into_iter()
                 .map(|hit| RankedChunk {
@@ -153,9 +163,6 @@ impl FeatureModule for SearchManager {
     }
 
     async fn init(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
-        // PSD 4.1 down-flow: publish the live hybrid retriever so the
-        // explorer's widget factories can drive retrieval directly.
-        publish_retriever(Arc::new(self.hybrid_retriever()));
         info!(
             module = self.manifest().id,
             children = self.children().len(),
@@ -165,6 +172,54 @@ impl FeatureModule for SearchManager {
     }
 
     async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // PSD 4.1 down-flow publishes happen at START (children are fully
+        // initialized by then — a snapshot at init would miss the scorer
+        // handles, whose capability payloads only exist after their init):
+        //  * the hybrid retriever for the explorer's widget factories,
+        //  * the full search_and_rank pipeline through the CORE
+        //    shared-services bridge so downstream features (qa) reach
+        //    retrieval with NO cross-feature code imports (PSD 8.2).
+        publish_retriever(Arc::new(self.hybrid_retriever()));
+        let retriever = self.hybrid_retriever();
+        let reranker = self.reranker_handle();
+        publish_search_and_rank(Arc::new(move |workspace_id: &str, query: &str| {
+            let retriever = retriever.clone();
+            let reranker = reranker.clone();
+            let workspace_id = workspace_id.to_string();
+            let query = query.to_string();
+            Box::pin(async move {
+                let fused = retriever.retrieve(&workspace_id, &query).await?;
+                let fallback = |fused: Vec<FusedHit>| {
+                    fused
+                        .into_iter()
+                        .map(|hit| RankedChunkLite {
+                            chunk_id: hit.hit.chunk_id,
+                            start_ts_ms: hit.hit.start_ts_ms,
+                            score: hit.rrf_score as f32,
+                        })
+                        .collect::<Vec<_>>()
+                };
+                match reranker {
+                    Some(handle) => {
+                        // A reranker ERROR (e.g. the ONNX engine not
+                        // compiled) degrades to fused RRF order — PSD 6.2
+                        // graceful fallback, never a hard failure.
+                        match (handle.rerank)(&workspace_id, &query, fused.clone()).await {
+                            Ok(ranked) => Ok(ranked
+                                .into_iter()
+                                .map(|chunk| RankedChunkLite {
+                                    chunk_id: chunk.chunk_id,
+                                    start_ts_ms: chunk.start_ts_ms,
+                                    score: chunk.score,
+                                })
+                                .collect()),
+                            Err(_) => Ok(fallback(fused)),
+                        }
+                    }
+                    None => Ok(fallback(fused)),
+                }
+            })
+        }));
         info!(module = self.manifest().id, "Search manager started");
         Ok(())
     }

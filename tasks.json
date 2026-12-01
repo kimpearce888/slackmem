@@ -248,7 +248,7 @@
       "P4-01"
     ],
     "verification": "cargo test citation_verifier && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P4-03",

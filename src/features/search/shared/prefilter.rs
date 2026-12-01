@@ -71,14 +71,16 @@ pub fn parse(raw: &str) -> Prefilter {
 }
 
 /// Build the FTS5 MATCH expression: each free-text term becomes a quoted
-/// phrase token (embedded quotes doubled) so user input cannot inject
-/// FTS5 query syntax.
+/// phrase token (embedded quotes doubled — no FTS5 syntax injection)
+/// joined with OR. OR maximizes recall for conversational queries ("did
+/// the rollout finish?" must find the rollout chunk); BM25 then ranks
+/// documents matching MORE terms higher, so precision survives.
 pub fn match_expression(terms: &[String]) -> String {
     terms
         .iter()
         .map(|term| format!("\"{}\"", term.replace('"', "\"\"")))
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" OR ")
 }
 
 /// Parse `YYYY-MM-DD` → epoch milliseconds (UTC midnight) via Howard
@@ -166,9 +168,9 @@ mod tests {
     }
 
     #[test]
-    fn match_expression_quotes_every_term() {
+    fn match_expression_quotes_every_term_with_or() {
         let expression = match_expression(&["kubernetes".to_string(), "roll-out\"x".to_string()]);
-        assert_eq!(expression, "\"kubernetes\" \"roll-out\"\"x\"");
+        assert_eq!(expression, "\"kubernetes\" OR \"roll-out\"\"x\"");
     }
 
     #[test]

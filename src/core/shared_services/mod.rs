@@ -9,4 +9,5 @@
 pub mod config;
 pub mod database_host;
 pub mod paths;
+pub mod retrieval;
 pub mod secrets;

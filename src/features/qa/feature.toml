@@ -1,0 +1,19 @@
+[module]
+id = "qa"
+name = "Question Answering"
+version = "1.0.0"
+kind = "feature"
+entry_struct = "QaManager"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = []
+optional = ["search"]
+
+[capabilities]
+provides = ["qa.answer"]
+ui_slots = []

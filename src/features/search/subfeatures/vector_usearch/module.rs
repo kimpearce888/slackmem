@@ -79,7 +79,7 @@ impl FeatureModule for VectorUsearchModule {
             .join("models")
             .join("qwen3-embedding-0.6b");
         let service = Arc::new(VectorIndexer::new(
-            ctx.database_host_slot.get().cloned(),
+            Arc::clone(&ctx.database_host_slot),
             index_path,
             Box::new(FastembedBackend::new(model_dir, QWEN3_EMBEDDING_REPO)),
         ));
@@ -214,7 +214,7 @@ mod tests {
         let host = ctx.database_host_slot.get().cloned().expect("host");
         let index_path = ctx.paths.data_dir.join("vectors.usearch");
         let service = Arc::new(VectorIndexer::new(
-            Some(Arc::clone(&host)),
+            Arc::clone(&ctx.database_host_slot),
             index_path,
             Box::new(services::backend::DeterministicBackend),
         ));

@@ -55,9 +55,9 @@ impl FeatureModule for Fts5LexicalModule {
     }
 
     async fn init(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
-        self.service = Some(services::fts::FtsService::new(
-            ctx.database_host_slot.get().cloned(),
-        ));
+        self.service = Some(services::fts::FtsService::new(Arc::clone(
+            &ctx.database_host_slot,
+        )));
         info!(
             module = self.manifest().id,
             "FTS5 lexical retrieval initialized"
