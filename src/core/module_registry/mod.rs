@@ -192,6 +192,7 @@ mod tests {
             secrets: Arc::new(InMemorySecretStore::new()),
             events: EventBus::default(),
             config_path: None,
+            database_host_slot: Default::default(),
         })
     }
 

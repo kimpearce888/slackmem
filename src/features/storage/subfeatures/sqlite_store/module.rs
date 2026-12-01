@@ -218,14 +218,12 @@ mod tests {
         // migrations in topological order and applies them via the host
         // discovered through the storage subtree's capability handle. The
         // storage baseline was ALREADY applied during `init` (the host
-        // opens with it), so this full-tree run has nothing new — which is
-        // itself the idempotency proof across two independent callers.
+        // opens with it); the collection schema is NEW here — this run
+        // applies exactly that one (P2-02 registered the core Slack
+        // tables on the collection manager).
         let applied_first =
             run_database_migrations(&registry, &ctx).await.expect("migrations run");
-        assert_eq!(
-            applied_first, 0,
-            "everything init applied must be recognized as already recorded"
-        );
+        assert_eq!(applied_first, 1, "collection tables apply once here");
 
         let applied_again =
             run_database_migrations(&registry, &ctx).await.expect("second run");

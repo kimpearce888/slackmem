@@ -5,8 +5,11 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
+use std::sync::OnceLock;
+
 use crate::core::communication::EventBus;
 use crate::core::shared_services::config::SlackMemConfig;
+use crate::core::shared_services::database_host::DatabaseHost;
 use crate::core::shared_services::paths::AppPaths;
 use crate::core::shared_services::secrets::SecretStore;
 
@@ -28,4 +31,11 @@ pub struct ModuleContext {
     pub events: EventBus,
     /// `config.toml` location for registry persistence; `None` in tests.
     pub config_path: Option<PathBuf>,
+    /// Composition-root slot for the SQLCipher DatabaseHost (PSD 4.4): the
+    /// storage subfeature fills it when the host is discovered (see
+    /// `core::application::run_database_migrations`); persistence features
+    /// (collection onwards) read it lazily at write time. `Arc<OnceLock>`
+    /// keeps the slot cloneable into every module without lifecycle-order
+    /// coupling between features.
+    pub database_host_slot: Arc<OnceLock<Arc<DatabaseHost>>>,
 }

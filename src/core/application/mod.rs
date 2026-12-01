@@ -21,7 +21,9 @@ pub mod ui_slots;
 use crate::core::communication::EventBus;
 use crate::core::module_registry::{ModuleContext, ModuleError, ModuleMigration, ModuleRegistry};
 use crate::core::shared_services::config::{ConfigError, SlackMemConfig};
-use crate::core::shared_services::database_host::DatabaseHostHandle;
+use std::sync::OnceLock;
+
+use crate::core::shared_services::database_host::{DatabaseHost, DatabaseHostHandle};
 use crate::core::shared_services::paths::{AppPaths, EnvLookup, PathsError, ProcessEnv};
 use crate::core::shared_services::secrets::{
     DB_MASTER_KEY, InMemorySecretStore, Oo7SecretStore, SecretError, SecretStore, SecretValue,
@@ -53,6 +55,10 @@ pub struct ApplicationManager {
     pub secrets_backend: SecretsBackend,
     /// Absolute path of the active `config.toml`.
     pub config_file: PathBuf,
+    /// Composition-root slot the SQLCipher DatabaseHost lands in once the
+    /// storage subfeature's capability is discovered (see
+    /// `run_database_migrations`); persistence features read it lazily.
+    pub database_host_slot: Arc<OnceLock<Arc<DatabaseHost>>>,
 }
 
 impl ApplicationManager {
@@ -112,6 +118,7 @@ impl ApplicationManager {
             secrets,
             secrets_backend,
             config_file: config_path,
+            database_host_slot: Arc::new(OnceLock::new()),
         })
     }
 
@@ -129,6 +136,7 @@ impl ApplicationManager {
             secrets: Arc::clone(&self.secrets),
             events: EventBus::default(),
             config_path: Some(self.config_file.clone()),
+            database_host_slot: Arc::clone(&self.database_host_slot),
         }
     }
 
@@ -192,6 +200,10 @@ pub async fn run_database_migrations(
                     .into(),
             )
         })?;
+
+    // Publish the host into the shared slot so every persistence feature
+    // can route writes through it without lifecycle-order coupling.
+    let _ = ctx.database_host_slot.set(Arc::clone(&host.0));
 
     host.0
         .migrate_all(&contributions)
