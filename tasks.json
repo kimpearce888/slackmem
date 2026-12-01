@@ -130,7 +130,7 @@
       "P2-02"
     ],
     "verification": "cargo test desktop_cache && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P2-04",

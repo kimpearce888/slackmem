@@ -1,0 +1,20 @@
+[module]
+id = "collection.desktop_cache"
+name = "Local Slack Cache Importer"
+version = "1.0.0"
+kind = "subfeature"
+parent = "collection"
+entry_struct = "DesktopCacheModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["collection"]
+optional = []
+
+[capabilities]
+provides = ["collection.cache_import"]
+ui_slots = ["preferences.slack_sync.section"]
