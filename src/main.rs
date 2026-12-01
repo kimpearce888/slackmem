@@ -67,6 +67,13 @@ async fn bootstrap_session() -> Result<CoreSession, i32> {
     let boot_result = async {
         registry.init_all(&ctx).await?;
         registry.start_all(&ctx).await?;
+        // PSD 4.4: versioned cross-module migrations through the storage
+        // DatabaseHost (idempotent; counts newly applied versions).
+        let applied = crate::core::application::run_database_migrations(&registry, &ctx).await?;
+        info!(
+            migrations_applied = applied,
+            "database migrations up to date"
+        );
         Ok::<(), crate::core::module_registry::ModuleError>(())
     }
     .await;

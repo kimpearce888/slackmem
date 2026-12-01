@@ -19,8 +19,9 @@ pub mod gui_shell;
 pub mod ui_slots;
 
 use crate::core::communication::EventBus;
-use crate::core::module_registry::ModuleContext;
+use crate::core::module_registry::{ModuleContext, ModuleError, ModuleMigration, ModuleRegistry};
 use crate::core::shared_services::config::{ConfigError, SlackMemConfig};
+use crate::core::shared_services::database_host::DatabaseHostHandle;
 use crate::core::shared_services::paths::{AppPaths, EnvLookup, PathsError, ProcessEnv};
 use crate::core::shared_services::secrets::{
     DB_MASTER_KEY, InMemorySecretStore, Oo7SecretStore, SecretError, SecretStore, SecretValue,
@@ -143,6 +144,58 @@ impl ApplicationManager {
         self.secrets.set(DB_MASTER_KEY, key.clone()).await?;
         Ok(key)
     }
+}
+
+/// Composition-root migration run (PSD 4.4, tasks.json `P2-01`).
+///
+/// Walks the whole module tree in topological order, collects the
+/// migrations contributed by every runtime-enabled module, discovers the
+/// SQLCipher DatabaseHost exposed by `storage.sqlite_store` through the
+/// PSD 4.1 capability mechanism, and applies all pending migrations
+/// (each inside a single transaction, recorded idempotently in
+/// `schema_migrations`). Returns the number of newly applied migrations.
+///
+/// This lives in the composition root because the DatabaseHost belongs to
+/// the storage feature while the migration DDL belongs to the features
+/// that own their schemas — the tree walk is the only layer that sees both.
+pub async fn run_database_migrations(
+    registry: &ModuleRegistry,
+    ctx: &ModuleContext,
+) -> Result<usize, ModuleError> {
+    let contributions: Vec<(&'static str, Vec<ModuleMigration>)> = {
+        let config = ctx.config.read().await;
+        registry
+            .walk()
+            .iter()
+            .filter(|module| {
+                config.is_enabled(
+                    module.manifest().id,
+                    module.manifest().runtime_enabled_by_default,
+                )
+            })
+            .filter(|module| !module.migrations().is_empty())
+            .map(|module| (module.manifest().id, module.migrations()))
+            .collect()
+    };
+
+    let host = registry
+        .walk()
+        .iter()
+        .find_map(|module| {
+            let capability: Arc<dyn std::any::Any + Send + Sync> =
+                module.domain_capability()?;
+            capability.downcast::<DatabaseHostHandle>().ok()
+        })
+        .ok_or_else(|| {
+            ModuleError::Init(
+                "no DatabaseHost exposed by any module (storage.sqlite_store                  missing or disabled)"
+                    .into(),
+            )
+        })?;
+
+    host.0
+        .migrate_all(&contributions)
+        .map_err(|err| ModuleError::Init(format!("database migrations failed: {err}")))
 }
 
 #[cfg(test)]

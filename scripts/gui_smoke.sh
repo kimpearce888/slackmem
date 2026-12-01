@@ -30,6 +30,22 @@ SECONDS_TO_RUN="${SLACKMEM_GUI_SMOKE_SECS:-2}"
 BIN="target/debug/slackmem"
 [[ -x "$BIN" ]] || BIN="target/release/slackmem"
 
+# Isolated XDG profile for smoke runs: the app must never pollute the
+# developer's real ~/.config / ~/.local, and this sandbox's home-directory
+# overlay serves inconsistent file contents across processes (P2-01
+# debugging found cross-process keyfile reads differing from shell reads).
+# Project-relative dirs sit on a consistent mount.
+SMOKE_PROFILE="$PWD/.smoke-profile"
+export XDG_CONFIG_HOME="$SMOKE_PROFILE/config"
+export XDG_DATA_HOME="$SMOKE_PROFILE/data"
+# Each smoke validates the FIRST-BOOT experience against a pristine profile
+# (deterministic on any host, including ephemeral CI sandboxes whose
+# filesystems may serve inconsistent content across processes — P2-01
+# debugging artifact). Persistent-state behavior is covered by the unit
+# suite (keyfile mirror, migration idempotency, wrong-key rejection).
+rm -rf "$SMOKE_PROFILE"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+
 echo "Running GUI smoke test (auto-quit after ${SECONDS_TO_RUN}s) ..."
 GDK_BACKEND="${GDK_BACKEND:-x11}" SLACKMEM_GUI_SMOKE_SECS="$SECONDS_TO_RUN" \
     "$BIN" "$@"

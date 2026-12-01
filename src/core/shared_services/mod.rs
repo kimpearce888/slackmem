@@ -7,5 +7,6 @@
 //!   plus the PSD-mandated in-memory test mock.
 
 pub mod config;
+pub mod database_host;
 pub mod paths;
 pub mod secrets;

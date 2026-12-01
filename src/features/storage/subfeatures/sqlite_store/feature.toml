@@ -1,0 +1,20 @@
+[module]
+id = "storage.sqlite_store"
+name = "SQLCipher SQLite Store"
+version = "1.0.0"
+kind = "subfeature"
+parent = "storage"
+entry_struct = "SqliteStoreModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["storage"]
+optional = []
+
+[capabilities]
+provides = ["storage.sqlite"]
+ui_slots = []
