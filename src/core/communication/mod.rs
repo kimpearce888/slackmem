@@ -31,6 +31,62 @@ pub enum SearchEvent {
     ChunksIndexed { chunk_ids: Vec<i64> },
 }
 
+/// UI-originated commands flowing INTO the feature tree (PSD 4.2,
+/// tasks.json `P3-04`). The Search view publishes `SearchRequested`
+/// through the hybrid retriever path; the Thread Inspector Drawer listens
+/// for `OpenThreadDrawer` to slide over a thread's chunks with slack://
+/// deep links.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UiCommand {
+    /// The Search view requested a hybrid retrieval.
+    SearchRequested { workspace_id: String, query: String },
+    /// The Search view asked the inspector drawer to slide over a thread.
+    OpenThreadDrawer {
+        workspace_id: String,
+        channel_id: String,
+        thread_ts: Option<String>,
+    },
+}
+
+/// Typed command channel mirroring [`EventBus`] for the reverse direction
+/// (UI -> core). Publishing without listeners is a no-op, never an error.
+#[derive(Clone)]
+pub struct CommandBus {
+    tx: Arc<broadcast::Sender<UiCommand>>,
+}
+
+impl Default for CommandBus {
+    fn default() -> Self {
+        Self::new(256)
+    }
+}
+
+impl std::fmt::Debug for CommandBus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CommandBus")
+            .field("receiver_capacity", &self.tx.receiver_count())
+            .finish()
+    }
+}
+
+impl CommandBus {
+    /// Create a command bus with the given broadcast buffer.
+    pub fn new(buffer: usize) -> Self {
+        let (tx, _rx) = broadcast::channel(buffer);
+        Self { tx: Arc::new(tx) }
+    }
+
+    /// Publish a command to every current listener.
+    pub fn publish(&self, command: UiCommand) {
+        let _ = self.tx.send(command);
+    }
+
+    /// Subscribe to the typed command stream.
+    pub fn subscribe(&self) -> broadcast::Receiver<UiCommand> {
+        self.tx.subscribe()
+    }
+}
+
 /// LLM provider-domain events (PSD 4.2). Published by `llm_providers`,
 /// consumed by `assistant`, `intelligence` and the sidebar status card.
 #[derive(Debug, Clone, PartialEq, Eq)]

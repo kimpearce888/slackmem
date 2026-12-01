@@ -29,6 +29,9 @@ pub struct ModuleContext {
     pub secrets: Arc<dyn SecretStore>,
     /// Typed cross-feature event bus (PSD 4.2).
     pub events: EventBus,
+    /// Typed UI-command channel (PSD 4.2, `P3-04`): the Search view
+    /// publishes `SearchRequested`/`OpenThreadDrawer` into the tree.
+    pub commands: crate::core::communication::CommandBus,
     /// `config.toml` location for registry persistence; `None` in tests.
     pub config_path: Option<PathBuf>,
     /// Composition-root slot for the SQLCipher DatabaseHost (PSD 4.4): the

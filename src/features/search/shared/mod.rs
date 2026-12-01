@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 pub mod prefilter;
+pub mod retriever;
 
 /// One retrieval result in a scorer's best-first list (rank = position).
 #[derive(Debug, Clone, PartialEq, Eq)]

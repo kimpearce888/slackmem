@@ -135,6 +135,7 @@ impl ApplicationManager {
             config: Arc::clone(&self.config),
             secrets: Arc::clone(&self.secrets),
             events: EventBus::default(),
+            commands: crate::core::communication::CommandBus::default(),
             config_path: Some(self.config_file.clone()),
             database_host_slot: Arc::clone(&self.database_host_slot),
         }

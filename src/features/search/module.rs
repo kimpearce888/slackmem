@@ -17,6 +17,8 @@ use crate::core::module_registry::{
     ModuleMigration,
 };
 
+use super::shared::retriever::{publish_retriever, HybridRetriever, ScorerHandle};
+use super::shared::VectorSearchHandle;
 use super::shared::{FusedHit, LexicalSearchHandle, SearchHit};
 
 /// PSD 6.2 RRF constant.
@@ -45,7 +47,9 @@ impl SearchManager {
     /// Collect every attached scorer child: modules advertising the
     /// `search.scorer` capability whose payload downcasts to the shared
     /// [`LexicalSearchHandle`].
-    fn scorer_handles(&self) -> Vec<LexicalSearchHandle> {
+    /// Collect every attached scorer as a shared retriever handle
+    /// (capability discovery: `search.scorer` providers, PSD 4.1).
+    fn scorer_handles(&self) -> Vec<ScorerHandle> {
         let mut handles = Vec::new();
         for module in self.children.children() {
             if !module.manifest().provides.contains(&"search.scorer") {
@@ -55,64 +59,35 @@ impl SearchManager {
                 continue;
             };
             let any: Arc<dyn std::any::Any + Send + Sync> = capability;
-            if let Ok(handle) = any.downcast::<LexicalSearchHandle>() {
-                handles.push((*handle).clone());
+            // Arc downcast consumes — clone for the second probe.
+            if let Ok(handle) = Arc::clone(&any).downcast::<LexicalSearchHandle>() {
+                handles.push(ScorerHandle::Lexical((*handle).clone()));
+            } else if let Ok(handle) = any.downcast::<VectorSearchHandle>() {
+                handles.push(ScorerHandle::Vector((*handle).clone()));
             }
         }
         handles
     }
 
-    /// Reciprocal Rank Fusion across the active scorers' best-first lists
-    /// (PSD 6.2, k = 60). Ties fall back to chronological order
-    /// (`start_ts_ms ASC`).
-    fn fuse(lists: Vec<Vec<SearchHit>>) -> Vec<FusedHit> {
-        let mut scores: std::collections::HashMap<(i64, i64), f64> =
-            std::collections::HashMap::new();
-        for list in &lists {
-            for (rank, hit) in list.iter().enumerate() {
-                let key = (hit.chunk_id, hit.start_ts_ms);
-                *scores.entry(key).or_insert(0.0) += 1.0 / (RRF_K + rank as f64);
-            }
-        }
-        let mut fused: Vec<FusedHit> = scores
-            .into_iter()
-            .map(|((chunk_id, start_ts_ms), rrf_score)| FusedHit {
-                hit: SearchHit {
-                    chunk_id,
-                    start_ts_ms,
-                },
-                rrf_score,
-            })
-            .collect();
-        fused.sort_by(|a, b| {
-            b.rrf_score
-                .partial_cmp(&a.rrf_score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.hit.start_ts_ms.cmp(&b.hit.start_ts_ms))
-                .then(a.hit.chunk_id.cmp(&b.hit.chunk_id))
-        });
-        fused
+    /// The live hybrid retriever over the attached scorers (PSD 6.2).
+    pub fn hybrid_retriever(&self) -> HybridRetriever {
+        HybridRetriever::new(self.scorer_handles())
     }
 
-    /// Run every active scorer and fuse the result lists (PSD 6.2). With
-    /// no scorer attached this returns an empty list — graceful fallback
-    /// instead of an error.
+    /// Run every active scorer IN PARALLEL and fuse the result lists via
+    /// RRF (PSD 6.2). With no scorer attached this returns an empty list —
+    /// graceful fallback instead of an error.
     pub async fn retrieve(
         &self,
         workspace_id: &str,
         raw_query: &str,
     ) -> Result<Vec<FusedHit>, SearchError> {
-        let handles = self.scorer_handles();
-        let mut lists = Vec::with_capacity(handles.len());
-        for handle in handles {
-            let hits = (handle.search)(workspace_id, raw_query)
-                .await
-                .map_err(|err| {
-                    SearchError::Pipeline(crate::core::module_registry::ModuleError::Init(err))
-                })?;
-            lists.push(hits);
-        }
-        Ok(Self::fuse(lists))
+        self.hybrid_retriever()
+            .retrieve(workspace_id, raw_query)
+            .await
+            .map_err(|err| {
+                SearchError::Pipeline(crate::core::module_registry::ModuleError::Init(err))
+            })
     }
 }
 
@@ -133,6 +108,9 @@ impl FeatureModule for SearchManager {
     }
 
     async fn init(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // PSD 4.1 down-flow: publish the live hybrid retriever so the
+        // explorer's widget factories can drive retrieval directly.
+        publish_retriever(Arc::new(self.hybrid_retriever()));
         info!(
             module = self.manifest().id,
             children = self.children().len(),
@@ -192,6 +170,7 @@ mod tests {
     use super::*;
     use crate::core::module_registry::DomainCapability;
     use crate::core::application::ApplicationManager;
+    use crate::features::search::shared::retriever::HybridRetriever;
     use crate::core::shared_services::paths::MockEnv;
     use crate::core::shared_services::secrets::InMemorySecretStore;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -309,7 +288,7 @@ mod tests {
             vec![hit(1, 100), hit(2, 200), hit(3, 300)],
             vec![hit(2, 200), hit(4, 400)],
         ];
-        let fused = SearchManager::fuse(lists);
+        let fused = HybridRetriever::fuse(lists);
         let order: Vec<i64> = fused.iter().map(|entry| entry.hit.chunk_id).collect();
         assert_eq!(order, vec![2, 1, 4, 3]);
         assert!((fused[0].rrf_score - (1.0 / 60.0 + 1.0 / 61.0)).abs() < 1e-12);
@@ -326,7 +305,7 @@ mod tests {
             vec![hit(1, 100), hit(2, 200)],
             vec![hit(2, 200), hit(1, 100)],
         ];
-        let fused = SearchManager::fuse(lists);
+        let fused = HybridRetriever::fuse(lists);
         let order: Vec<i64> = fused.iter().map(|entry| entry.hit.chunk_id).collect();
         assert_eq!(order, vec![1, 2]);
         assert!((fused[0].rrf_score - fused[1].rrf_score).abs() < 1e-12);

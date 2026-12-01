@@ -191,6 +191,7 @@ mod tests {
             config: Arc::new(tokio::sync::RwLock::new(SlackMemConfig::default())),
             secrets: Arc::new(InMemorySecretStore::new()),
             events: EventBus::default(),
+            commands: crate::core::communication::CommandBus::default(),
             config_path: None,
             database_host_slot: Default::default(),
         })
