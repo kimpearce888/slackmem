@@ -234,13 +234,18 @@ mod tests {
             plan.preference_pages[1].module_id, "llm_providers",
             "Tab 1 owner is the llm_providers hub (PSD 4.3/6.3)"
         );
-        // The hub contributes no nav pages, drawers or onboarding. The
-        // one status pill belongs to collection.realtime_sync (PSD 4.3
-        // gives the live Sync pill to that subfeature, not to settings).
-        assert!(plan.nav.is_empty());
+        // The hub contributes no nav pages, drawers or onboarding of its
+        // OWN — the single nav page is the Search view and the single
+        // drawer page is the Thread Inspector (P3-04, search.search_
+        // explorer). The one status pill belongs to
+        // collection.realtime_sync (PSD 4.3 gives the live Sync pill to
+        // that subfeature, not to settings).
+        assert_eq!(plan.nav.len(), 1);
+        assert_eq!(plan.nav[0].module_id, "search.search_explorer");
         assert_eq!(plan.status_pills.len(), 1);
         assert_eq!(plan.status_pills[0].module_id, "collection.realtime_sync");
-        assert!(plan.drawer.is_empty());
+        assert_eq!(plan.drawer.len(), 1);
+        assert_eq!(plan.drawer[0].module_id, "search.search_explorer");
         assert!(plan.onboarding.is_none());
 
         registry.stop_all().await;

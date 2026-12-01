@@ -225,7 +225,7 @@
       "P3-03"
     ],
     "verification": "cargo test hybrid_rrf && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P4-01",

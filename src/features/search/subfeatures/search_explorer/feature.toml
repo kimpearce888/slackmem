@@ -1,0 +1,20 @@
+[module]
+id = "search.search_explorer"
+name = "Search Explorer"
+version = "1.0.0"
+kind = "subfeature"
+parent = "search"
+entry_struct = "SearchExplorerModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["search"]
+optional = []
+
+[capabilities]
+provides = ["search.explorer"]
+ui_slots = ["nav.primary", "drawer.inspector"]

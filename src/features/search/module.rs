@@ -19,7 +19,7 @@ use crate::core::module_registry::{
 
 use super::shared::retriever::{publish_retriever, HybridRetriever, ScorerHandle};
 use super::shared::VectorSearchHandle;
-use super::shared::{FusedHit, LexicalSearchHandle, SearchHit};
+use super::shared::{FusedHit, LexicalSearchHandle};
 
 /// PSD 6.2 RRF constant.
 pub const RRF_K: f64 = 60.0;
@@ -171,6 +171,7 @@ mod tests {
     use crate::core::module_registry::DomainCapability;
     use crate::core::application::ApplicationManager;
     use crate::features::search::shared::retriever::HybridRetriever;
+    use crate::features::search::shared::SearchHit;
     use crate::core::shared_services::paths::MockEnv;
     use crate::core::shared_services::secrets::InMemorySecretStore;
     use std::sync::atomic::{AtomicUsize, Ordering};
