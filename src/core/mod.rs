@@ -5,4 +5,6 @@
 //! registry, communication buses, and minimal OS-level shared services.
 
 pub mod application;
+pub mod communication;
+pub mod module_registry;
 pub mod shared_services;

@@ -10,8 +10,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use thiserror::Error;
+use tokio::sync::RwLock;
 use tracing::{info, warn};
 
+pub mod ui_slots;
+
+use crate::core::communication::EventBus;
+use crate::core::module_registry::ModuleContext;
 use crate::core::shared_services::config::{ConfigError, SlackMemConfig};
 use crate::core::shared_services::paths::{AppPaths, EnvLookup, PathsError, ProcessEnv};
 use crate::core::shared_services::secrets::{
@@ -34,14 +39,16 @@ pub enum ApplicationError {
 /// Lifecycle owner of the SlackMem core services (PSD 4.4).
 pub struct ApplicationManager {
     /// Resolved XDG directories and canonical artifact paths.
-    pub paths: AppPaths,
+    pub paths: Arc<AppPaths>,
     /// Loaded (or freshly initialized) modular configuration (PSD 5.2).
-    pub config: SlackMemConfig,
+    pub config: Arc<RwLock<SlackMemConfig>>,
     /// Active secret store (PSD 5.3).
     pub secrets: Arc<dyn SecretStore>,
     /// Which secret backend is actually in use (reported to the UI status
     /// card; never the secret values themselves).
     pub secrets_backend: SecretsBackend,
+    /// Absolute path of the active `config.toml`.
+    pub config_file: PathBuf,
 }
 
 impl ApplicationManager {
@@ -96,16 +103,29 @@ impl ApplicationManager {
         };
 
         Ok(Self {
-            paths,
-            config,
+            paths: Arc::new(paths),
+            config: Arc::new(RwLock::new(config)),
             secrets,
             secrets_backend,
+            config_file: config_path,
         })
     }
 
     /// Absolute path of the active `config.toml` (PSD 5.2).
     pub fn config_path(&self) -> PathBuf {
         self.paths.config_file()
+    }
+
+    /// Build the shared [`ModuleContext`] handed to every feature module at
+    /// lifecycle time (PSD 4.2/4.4).
+    pub fn module_context(&self) -> ModuleContext {
+        ModuleContext {
+            paths: Arc::clone(&self.paths),
+            config: Arc::clone(&self.config),
+            secrets: Arc::clone(&self.secrets),
+            events: EventBus::default(),
+            config_path: Some(self.config_file.clone()),
+        }
     }
 
     /// Fetch or create the 32-byte SQLCipher master key (PSD 5.3).
@@ -213,28 +233,41 @@ mod tests {
         ]);
 
         {
-            let mut manager = ApplicationManager::bootstrap_from(
+            let manager = ApplicationManager::bootstrap_from(
                 &env,
                 Some(Arc::new(InMemorySecretStore::new())),
             )
             .await
             .expect("first bootstrap");
-            manager.config.set_enabled("llm_providers", true);
-            manager.config.set_value(
-                "llm_providers",
-                "active_preset",
-                toml::Value::String("ollama".into()),
-            );
-            manager.config.save(&manager.config_path()).expect("save");
+            {
+                let mut config = manager.config.write().await;
+                config.set_enabled("llm_providers", true);
+                config.set_value(
+                    "llm_providers",
+                    "active_preset",
+                    toml::Value::String("ollama".into()),
+                );
+                config.save(&manager.config_path()).expect("save");
+            }
         }
 
         let manager =
             ApplicationManager::bootstrap_from(&env, Some(Arc::new(InMemorySecretStore::new())))
                 .await
                 .expect("second bootstrap");
-        assert!(manager.config.is_enabled("llm_providers", false));
+        assert!(
+            manager
+                .config
+                .read()
+                .await
+                .is_enabled("llm_providers", false)
+        );
         assert_eq!(
-            manager.config.get_string("llm_providers", "active_preset"),
+            manager
+                .config
+                .read()
+                .await
+                .get_string("llm_providers", "active_preset"),
             Some("ollama")
         );
 

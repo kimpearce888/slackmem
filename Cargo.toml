@@ -55,3 +55,11 @@ getrandom = "0.3"
 [profile.release]
 lto = "thin"
 strip = "symbols"
+
+# Keep dev artifacts small enough for constrained CI sandboxes: full debuginfo
+# for first-party code, none for the 450+ dependency crates.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

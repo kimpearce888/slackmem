@@ -1,0 +1,31 @@
+//! Shared context handed to every module at lifecycle time (PSD 4.4).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tokio::sync::RwLock;
+
+use crate::core::communication::EventBus;
+use crate::core::shared_services::config::SlackMemConfig;
+use crate::core::shared_services::paths::AppPaths;
+use crate::core::shared_services::secrets::SecretStore;
+
+/// Cloneable handle to the core shared services for one application instance.
+///
+/// Modules never touch each other's internals — they read/write their own
+/// `[modules."<id>"]` config table, their own secrets and publish/subscribe
+/// on the typed event bus through this context (PSD 4.2/4.4).
+#[derive(Clone)]
+pub struct ModuleContext {
+    /// Resolved XDG directories and canonical artifact paths.
+    pub paths: Arc<AppPaths>,
+    /// Modular configuration store (PSD 5.2). Each module owns its
+    /// `[modules."<id>"]` table exclusively.
+    pub config: Arc<RwLock<SlackMemConfig>>,
+    /// Linux Secret Service wrapper (PSD 5.3).
+    pub secrets: Arc<dyn SecretStore>,
+    /// Typed cross-feature event bus (PSD 4.2).
+    pub events: EventBus,
+    /// `config.toml` location for registry persistence; `None` in tests.
+    pub config_path: Option<PathBuf>,
+}

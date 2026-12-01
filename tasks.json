@@ -17,7 +17,7 @@
       "P1-01"
     ],
     "verification": "cargo test module_registry && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P1-03",

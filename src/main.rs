@@ -1,10 +1,9 @@
 //! SlackMem — local-first, API-less AI Slack memory & knowledge platform for Linux.
 //!
-//! Entry point (PSD section 4 / tasks.json `P1-01`): boots the core application
-//! services (XDG paths, modular config store, Secret Service wrapper) and the
-//! core application manager. The recursive module registry arrives with `P1-02`
-//! and the Relm4/GTK4 shell with `P1-03`; until then the binary performs a
-//! headless bootstrap and exits cleanly.
+//! Entry point (PSD section 4 / tasks.json `P1-01`, `P1-02`): boots the core
+//! application services (XDG paths, modular config store, Secret Service
+//! wrapper), builds the recursively discovered module registry and runs the
+//! shared lifecycle. The Relm4/GTK4 shell attaches in `P1-03`.
 
 // Error enums intentionally embed rich diagnostics (std::io, toml, oo7
 // errors); boxing every variant would needlessly complicate matching in
@@ -13,6 +12,10 @@
 #![allow(clippy::result_large_err)]
 
 mod core;
+
+// Auto-discovered feature tree + `build_module_tree()` (build.rs codegen,
+// PSD 3.2). Never register modules by hand here.
+include!(concat!(env!("OUT_DIR"), "/generated_registry.rs"));
 
 use tracing::{error, info};
 
@@ -37,15 +40,36 @@ fn main() {
                 // Provision (or fetch) the SQLCipher master key so the storage
                 // feature (P2-01) can open `memory.db` on first attach.
                 let master_key_ready = manager.ensure_master_key().await.is_ok();
-                info!(
-                    config_path = %manager.config_path().display(),
-                    data_dir = %manager.paths.data_dir.display(),
-                    config_modules = manager.config.modules.len(),
-                    secrets_backend = %manager.secrets_backend,
-                    master_key_ready,
-                    "SlackMem core services ready"
-                );
-                0
+
+                let ctx = manager.module_context();
+                let mut registry = build_module_tree();
+
+                let boot_result = async {
+                    registry.init_all(&ctx).await?;
+                    registry.start_all(&ctx).await?;
+                    Ok::<(), core::module_registry::ModuleError>(())
+                }
+                .await;
+                match boot_result {
+                    Ok(()) => {
+                        let config_modules = ctx.config.read().await.modules.len();
+                        info!(
+                            config_path = %manager.config_path().display(),
+                            data_dir = %manager.paths.data_dir.display(),
+                            discovered_modules = registry.len(),
+                            configured_modules = config_modules,
+                            secrets_backend = %manager.secrets_backend,
+                            master_key_ready,
+                            "SlackMem core services ready"
+                        );
+                        registry.stop_all().await;
+                        0
+                    }
+                    Err(err) => {
+                        error!(%err, "module registry startup failed");
+                        1
+                    }
+                }
             }
             Err(err) => {
                 error!(%err, "SlackMem bootstrap failed");
