@@ -26,6 +26,25 @@ pub struct FusedHit {
     pub rrf_score: f64,
 }
 
+/// Type-erased semantic scorer + background embedder handle (PSD 4.1,
+/// tasks.json `P3-03`) — feature-level `shared/` so the manager survives
+/// subfeature removability (PSD 8.2).
+#[derive(Clone)]
+pub struct VectorSearchHandle {
+    /// Embed + index + persist + commit ONE batch of pending chunks:
+    /// `(&workspace_id)` → number processed.
+    pub run_pending: Arc<
+        dyn Fn(&str) -> futures::future::BoxFuture<'static, Result<usize, String>> + Send + Sync,
+    >,
+    /// K-nearest chunks for a query text, best-first by cosine
+    /// similarity, shaped as scorer hits — `(&workspace_id, &query_text, k)`.
+    pub search: Arc<
+        dyn Fn(&str, &str, usize) -> futures::future::BoxFuture<'static, Result<Vec<SearchHit>, String>>
+            + Send
+            + Sync,
+    >,
+}
+
 /// Type-erased lexical scorer handle (PSD 4.1) — lives in the feature-level
 /// `shared/` so the manager survives subfeature removability (PSD 8.2).
 /// `(&workspace_id, &raw_query)` → best-first hits (rank = list position).

@@ -24,6 +24,11 @@ usearch = "2.17"
 # `qwen3-text` feature: Qwen3 embedding/reranker models are selected at runtime via
 # fastembed's model registry (locked-spec intent preserved; see PROGRESS.md).
 fastembed = { version = "7.8.0", default-features = false, features = ["hf-hub", "fancy-regex"] }
+# P3-03: the vector_usearch backend resolves Qwen3 weights from the Hub
+# directly (same 0.5.0 fastembed already pulled — ureq/rustls posture,
+# zero new build artifacts; documented in PROGRESS.md).
+hf-hub = "0.5.0"
+
 # PSD 5.1 locks `chromiumoxide 0.9.1 (tokio-runtime)`. Upstream 0.9.1 is
 # tokio-only (no runtime feature); we disable defaults and select `rustls`
 # TLS to preserve the locked zero-OpenSSL/no-native-tls security posture.
@@ -66,3 +71,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[features]
+# P3-03 (PSD 6.2 subfeature 2): the in-process fastembed ONNX engine.
+# OFF by default — `ort` is deliberately outside the locked dependency
+# graph (network-fetched prebuilt binaries at build time). Without it the
+# semantic scorer degrades gracefully (PSD 6.2 pure-FTS5 fallback).
+embed-onnx = ["fastembed/onnx"]

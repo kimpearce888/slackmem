@@ -212,7 +212,7 @@
       "P3-01"
     ],
     "verification": "cargo test vector_usearch && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P3-04",
