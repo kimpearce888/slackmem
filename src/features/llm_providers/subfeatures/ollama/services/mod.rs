@@ -438,6 +438,7 @@ impl<T: OllamaTransport> LlmProvider for OllamaProvider<T> {
             default_base_url: DEFAULT_BASE_URL,
             // Ollama needs no auth: the API key row stays hidden (PSD 6.3.1).
             requires_api_key: false,
+            optional_api_key: false,
             native_json_schema_hint: true,
         };
         &INFO

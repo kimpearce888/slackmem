@@ -82,9 +82,13 @@ pub struct ProviderInfo {
     pub display_name: &'static str,
     /// Default endpoint (`http://127.0.0.1:11434` for Ollama, ...).
     pub default_base_url: &'static str,
-    /// Whether the provider needs a Bearer/API key (drives the conditional
-    /// API key row in preferences, PSD 6.3).
+    /// Whether the provider REQUIRES a Bearer/API key (drives the
+    /// mandatory-key row in preferences, PSD 6.3.3 Unsloth Studio).
     pub requires_api_key: bool,
+    /// Whether the provider ACCEPTS an optional Bearer key (PSD 6.3.2 LM
+    /// Studio) — the preferences row shows the key field without making it
+    /// mandatory. `requires_api_key` stays the hard-auth flag.
+    pub optional_api_key: bool,
     /// Whether the provider is *expected* to honor native JSON schema
     /// (`response_format`/`format`). The [`JsonFallbackEngine`] refines this
     /// at runtime through the session capability cache.
@@ -718,6 +722,7 @@ mod tests {
                 display_name: id,
                 default_base_url: "http://127.0.0.1:1",
                 requires_api_key: false,
+                optional_api_key: false,
                 native_json_schema_hint: true,
             },
             native_answer: native_answer.to_string(),

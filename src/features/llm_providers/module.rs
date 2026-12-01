@@ -538,6 +538,7 @@ mod tests {
                         display_name: "Fake Provider",
                         default_base_url: "http://127.0.0.1:1",
                         requires_api_key: false,
+                        optional_api_key: false,
                         native_json_schema_hint: false,
                     },
                     native_calls: Mutex::new(0),
