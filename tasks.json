@@ -97,7 +97,7 @@
       "P1-08"
     ],
     "verification": "cargo test ai_server && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P2-01",

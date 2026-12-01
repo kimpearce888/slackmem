@@ -497,6 +497,10 @@ impl<T: LmStudioTransport> LlmProvider for LmStudioProvider<T> {
 
         Ok(rx)
     }
+
+    fn api_key_configured(&self) -> Option<bool> {
+        Some(self.bearer_configured())
+    }
 }
 
 impl<T: LmStudioTransport> LmStudioProvider<T> {

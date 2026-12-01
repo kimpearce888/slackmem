@@ -18,11 +18,13 @@
 //! P1-09 (`custom_openai`); the UI wiring (preset dropdown ↔ URL/API-key
 //! rows, Connect & Load Models) lands with P1-09.
 
+use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
 use libadwaita as adw;
-use tracing::info;
+use tracing::{info, warn};
 use tokio::sync::RwLock;
 
 use crate::core::application::ui_slots::{UiSlot, UiSlotContribution, UiSlotRegistry};
@@ -31,6 +33,7 @@ use crate::core::module_registry::{
     ModuleMigration,
 };
 use crate::core::shared_services::config::SlackMemConfig;
+use crate::core::shared_services::secrets::{InMemorySecretStore, SecretStore, SecretValue};
 
 use crate::features::llm_providers::shared::{
     ChatRequest, ChatStreamChunk, JsonCapabilityCache, JsonExtractionRequest, JsonFallbackEngine,
@@ -49,6 +52,14 @@ pub struct LlmProvidersManager {
     config: Arc<RwLock<SlackMemConfig>>,
     /// Session-scoped native-JSON-schema capability cache (PSD 6.3).
     json_capability: JsonCapabilityCache,
+    /// Secret Service handle (PSD 5.3) backing the API-key rows; captured
+    /// at `init` (bootstrap default: in-memory store).
+    secrets: Arc<dyn SecretStore>,
+    /// `config.toml` location for persistence; `None` in tests.
+    config_path: Option<PathBuf>,
+    /// Tokio runtime handle driving async provider calls off the GTK main
+    /// loop; `None` only in tests that run helpers inline.
+    runtime: Option<tokio::runtime::Handle>,
 }
 
 impl LlmProvidersManager {
@@ -57,6 +68,36 @@ impl LlmProvidersManager {
             children: ManagerCore::new(),
             config: Arc::new(RwLock::new(SlackMemConfig::default())),
             json_capability: Arc::new(Mutex::new(Default::default())),
+            secrets: Arc::new(InMemorySecretStore::new()),
+            config_path: None,
+            runtime: None,
+        }
+    }
+
+    /// Snapshot of everything the AI Server page needs: the dynamically
+    /// populated provider list (PSD 6.3) + captured context handles.
+    fn ai_server_ui(&self) -> AiServerUi {
+        AiServerUi {
+            providers: self
+                .provider_handles()
+                .iter()
+                .map(|provider| {
+                    let info = provider.info();
+                    ProviderUiInfo {
+                        id: info.id,
+                        label: info.display_name.to_string(),
+                        requires_key: info.requires_api_key,
+                        optional_key: info.optional_api_key,
+                        key_configured: provider.api_key_configured().unwrap_or(false),
+                        default_url: info.default_base_url,
+                        handle: Arc::clone(provider),
+                    }
+                })
+                .collect(),
+            config: Arc::clone(&self.config),
+            secrets: Arc::clone(&self.secrets),
+            config_path: self.config_path.clone(),
+            runtime: self.runtime.clone(),
         }
     }
 
@@ -124,24 +165,26 @@ impl LlmProvidersManager {
         provider.stream_chat(request).await
     }
 
-    /// Build the AI Server preferences page (PSD 4.3 Tab 1 owner).
-    ///
-    /// Read-only at P1-05: the Server App dropdown lists attached provider
-    /// subfeatures, the Generation group mirrors the current config table,
-    /// and the interactive wiring (URL/API-key rows, Connect & Load Models
-    /// discovery, searchable model picker) arrives with P1-09.
-    fn build_preferences_page(
-        providers: &[(String, bool)],
-        config: &Arc<RwLock<SlackMemConfig>>,
-    ) -> adw::PreferencesPage {
+    /// Build the AI Server preferences page (PSD 4.3 Tab 1 owner, P1-09
+    /// interactive wiring): preset dropdown, auto-filled URL, conditional
+    /// API key field, Connect & Load Models with a latency badge, a
+    /// searchable model picker, and the Generation rows (Answer Style,
+    /// Memory Window, timeout, force-JSON-fallback) persisted to the hub's
+    /// own config table (PSD 5.2).
+    fn build_preferences_page(ui: AiServerUi) -> adw::PreferencesPage {
         let page = adw::PreferencesPage::new();
         page.set_title("AI Server");
 
-        // ---- Server App group ------------------------------------------
         let server_group = adw::PreferencesGroup::new();
         server_group.set_title("Server App");
 
-        if providers.is_empty() {
+        let generation_group = adw::PreferencesGroup::new();
+        generation_group.set_title("Generation");
+        generation_group.set_description(Some(
+            "Persisted to [modules.\"llm_providers\"] in config.toml.",
+        ));
+
+        if ui.providers.is_empty() {
             let placeholder = adw::ActionRow::builder()
                 .title("No provider modules attached")
                 .subtitle(
@@ -150,102 +193,554 @@ impl LlmProvidersManager {
                 )
                 .build();
             server_group.add(&placeholder);
-        } else {
-            let labels: Vec<&str> = providers
-                .iter()
-                .map(|(label, _)| label.as_str())
-                .collect();
-            let combo = adw::ComboRow::builder()
-                .title("Server App")
-                .subtitle("Provider module exposing the active preset")
-                .model(&gtk4::StringList::new(&labels))
+            let connect_row = adw::ActionRow::builder()
+                .title("Connect & Load Models")
+                .subtitle("Attaches a provider module to enable discovery.")
                 .build();
-            server_group.add(&combo);
+            let connect_button = gtk4::Button::with_label("Connect");
+            connect_button.set_sensitive(false);
+            connect_button
+                .set_tooltip_text(Some("No provider modules attached yet"));
+            connect_row.add_suffix(&connect_button);
+            server_group.add(&connect_row);
+            page.add(&server_group);
+            page.add(&generation_group);
+            return page;
         }
+
+        // ---- Server App combo (dynamic from attached subfeatures) ------
+        let labels: Vec<&str> = ui.providers.iter().map(|p| p.label.as_str()).collect();
+        let combo = adw::ComboRow::builder()
+            .title("Server App")
+            .subtitle("Provider module exposing the active preset")
+            .model(&gtk4::StringList::new(&labels))
+            .selected(ui.initial_selection() as u32)
+            .build();
+        server_group.add(&combo);
+
+        // ---- Auto-filled URL row (provider default or configured) ------
+        let row_url = adw::EntryRow::builder()
+            .title("Server URL")
+            .text(&ui.initial_url(ui.initial_selection()))
+            .build();
+        server_group.add(&row_url);
+
+        // ---- Conditional API key row (PSD 6.3 key policies) ------------
+        let row_key = adw::PasswordEntryRow::builder().title("API Key").build();
+        server_group.add(&row_key);
+
+        // ---- Searchable model picker + discovery latency ---------------
+        let picker = adw::ComboRow::builder()
+            .title("Model")
+            .subtitle("Connect to load models")
+            .build();
+        server_group.add(&picker);
+        let search = gtk4::SearchEntry::builder()
+            .placeholder_text("Filter models…")
+            .build();
+        search.set_visible(false);
+        server_group.add(&search);
+        let discovered: Rc<std::cell::RefCell<Vec<ModelDescriptor>>> = Default::default();
 
         let connect_row = adw::ActionRow::builder()
             .title("Connect & Load Models")
-            .subtitle(if providers.is_empty() {
-                "Attaches a provider module to enable discovery."
-            } else {
-                "Model discovery wiring lands with P1-09."
-            })
+            .subtitle("Discovers models and reports round-trip latency")
             .build();
         let connect_button = gtk4::Button::with_label("Connect");
-        connect_button.set_sensitive(!providers.is_empty());
-        if providers.is_empty() {
-            connect_button.set_tooltip_text(Some("No provider modules attached yet"));
-        }
+        connect_button.add_css_class("suggested-action");
         connect_row.add_suffix(&connect_button);
         server_group.add(&connect_row);
         page.add(&server_group);
 
-        // ---- Generation group (current config, PSD 5.2 sample keys) -----
-        let generation_group = adw::PreferencesGroup::new();
-        generation_group.set_title("Generation");
-        let config = Arc::clone(config);
-        generation_group.set_description(Some(
-            "Mirrors [modules.\"llm_providers\"] in config.toml; editing \
-             controls arrive with P1-09.",
-        ));
-        if let Ok(summary) = config.try_read().map(|config| generation_summary(&config)) {
-            for (title, value) in summary {
-                let row = adw::ActionRow::builder()
-                    .title(title)
-                    .subtitle(value)
-                    .build();
-                generation_group.add(&row);
+        /// Mirror per-provider state onto the URL/key rows.
+        fn apply_provider_state(
+            ui: &AiServerUi,
+            index: usize,
+            row_url: &adw::EntryRow,
+            row_key: &adw::PasswordEntryRow,
+        ) {
+            let Some(provider) = ui.providers.get(index) else {
+                return;
+            };
+            row_url.set_text(&ui.initial_url(index));
+            row_key.set_visible(provider.requires_key || provider.optional_key);
+            if provider.requires_key && !provider.key_configured {
+                row_key.set_property("subtitle", "Required — the provider refuses requests without it.");
+            } else if provider.optional_key {
+                row_key.set_property("subtitle", "Optional Bearer token.");
+            } else {
+                row_key.set_property("subtitle", "");
             }
         }
+
+        apply_provider_state(&ui, ui.initial_selection(), &row_url, &row_key);
+
+        // Preset change: refresh rows + persist active_preset (PSD 5.2).
+        {
+            let ui = ui.clone();
+            let row_url = row_url.clone();
+            let row_key = row_key.clone();
+            combo.connect_selected_notify(move |combo| {
+                let index = combo.selected() as usize;
+                apply_provider_state(&ui, index, &row_url, &row_key);
+                let ui = ui.clone();
+                let preset = ui.providers.get(index).map(|p| p.id.to_string());
+                gtk4::glib::spawn_future_local(async move {
+                    if let Some(preset) = preset
+                        && let Err(err) = ui
+                            .persist_hub_values(&[("active_preset", toml::Value::String(preset))])
+                            .await
+                    {
+                        warn!(module = "llm_providers", error = %err, "active_preset persist failed");
+                    }
+                });
+            });
+        }
+
+        // URL edit (Enter/apply): persist the provider-owned base_url.
+        {
+            let ui = ui.clone();
+            let combo = combo.clone();
+            row_url.connect_apply(move |row| {
+                let ui = ui.clone();
+                let provider_id = ui
+                    .providers
+                    .get(combo.selected() as usize)
+                    .map(|p| p.id.to_string());
+                let text = row.text().to_string();
+                let value = if text.trim().is_empty() { None } else { Some(text) };
+                gtk4::glib::spawn_future_local(async move {
+                    if let Some(provider_id) = provider_id
+                        && let Err(err) = ui
+                            .persist_provider_value(&provider_id, "base_url", value)
+                            .await
+                    {
+                        warn!(module = "llm_providers", error = %err, "base_url persist failed");
+                    }
+                });
+            });
+        }
+
+        // Key edit (Enter/apply): store or clear the Secret Service entry.
+        {
+            let ui = ui.clone();
+            let combo = combo.clone();
+            row_key.connect_apply(move |row| {
+                let ui = ui.clone();
+                let provider_id = ui
+                    .providers
+                    .get(combo.selected() as usize)
+                    .map(|p| p.id.to_string());
+                let text = row.text().to_string();
+                let token = if text.trim().is_empty() { None } else { Some(text) };
+                gtk4::glib::spawn_future_local(async move {
+                    if let Some(provider_id) = provider_id
+                        && let Err(err) = ui.store_api_key(&provider_id, token).await
+                    {
+                        warn!(module = "llm_providers", error = %err, "API key store failed");
+                    }
+                });
+            });
+        }
+
+        // Connect & Load Models: real discovery + latency badge (PSD 6.3).
+        {
+            let ui = ui.clone();
+            let combo = combo.clone();
+            let picker = picker.clone();
+            let search = search.clone();
+            let discovered = Rc::clone(&discovered);
+            connect_button.connect_clicked(move |_| {
+                let ui = ui.clone();
+                let combo = combo.clone();
+                let picker = picker.clone();
+                let search = search.clone();
+                let discovered = Rc::clone(&discovered);
+                let provider_id = ui
+                    .providers
+                    .get(combo.selected() as usize)
+                    .map(|p| p.id.to_string());
+                gtk4::glib::spawn_future_local(async move {
+                    let Some(provider_id) = provider_id else { return };
+                    match ui.connect_and_discover(&provider_id).await {
+                        Ok(outcome) => {
+                            *discovered.borrow_mut() = outcome.models.clone();
+                            let names: Vec<&str> = outcome
+                                .models
+                                .iter()
+                                .map(|model| model.display_name.as_str())
+                                .collect();
+                            picker.set_model(Some(&gtk4::StringList::new(&names)));
+                            picker.set_selected(0);
+                            picker.set_subtitle(&format!(
+                                "{} models · {} ms",
+                                outcome.models.len(),
+                                outcome.latency_ms
+                            ));
+                            // The filter entry only earns its row when the
+                            // list is long enough to need it.
+                            search.set_visible(outcome.models.len() > 5);
+                        }
+                        Err(err) => {
+                            picker.set_subtitle(&format!("Discovery failed: {err}"));
+                        }
+                    }
+                });
+            });
+        }
+
+        // Searchable model picker: filter on the query, keep selection sane.
+        {
+            let picker = picker.clone();
+            let discovered = Rc::clone(&discovered);
+            search.connect_search_changed(move |entry| {
+                let query = entry.text().to_lowercase();
+                let names: Vec<String> = discovered
+                    .borrow()
+                    .iter()
+                    .filter(|model| {
+                        query.is_empty()
+                            || model.display_name.to_lowercase().contains(&query)
+                            || model.id.to_lowercase().contains(&query)
+                    })
+                    .map(|model| model.display_name.clone())
+                    .collect();
+                let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+                picker.set_model(Some(&gtk4::StringList::new(&refs)));
+                picker.set_selected(0);
+            });
+        }
+
+        // Persist the chosen model for the hub router (active_model).
+        {
+            let ui = ui.clone();
+            let discovered = Rc::clone(&discovered);
+            picker.connect_selected_notify(move |picker| {
+                let ui = ui.clone();
+                let discovered = Rc::clone(&discovered);
+                let index = picker.selected() as usize;
+                gtk4::glib::spawn_future_local(async move {
+                    let model = discovered.borrow().get(index).map(|m| m.id.clone());
+                    if let Some(model) = model
+                        && let Err(err) = ui
+                            .persist_hub_values(&[("active_model", toml::Value::String(model))])
+                            .await
+                    {
+                        warn!(module = "llm_providers", error = %err, "active_model persist failed");
+                    }
+                });
+            });
+        }
+
+        // ---- Generation group (interactive, PSD 5.2 sample keys) -------
+        let answer_combo = adw::ComboRow::builder()
+            .title("Answer Style")
+            .model(&gtk4::StringList::new(&ANSWER_STYLES))
+            .selected(ui.initial_choice("answer_style", &ANSWER_STYLES, 1) as u32)
+            .build();
+        {
+            let ui = ui.clone();
+            answer_combo.connect_selected_notify(move |combo| {
+                let ui = ui.clone();
+                let value = ANSWER_STYLES[combo.selected() as usize].to_string();
+                gtk4::glib::spawn_future_local(async move {
+                    if let Err(err) = ui
+                        .persist_hub_values(&[("answer_style", toml::Value::String(value))])
+                        .await
+                    {
+                        warn!(module = "llm_providers", error = %err, "answer_style persist failed");
+                    }
+                });
+            });
+        }
+        generation_group.add(&answer_combo);
+
+        let memory_combo = adw::ComboRow::builder()
+            .title("Memory Window")
+            .model(&gtk4::StringList::new(&MEMORY_WINDOWS))
+            .selected(ui.initial_choice("memory_window", &MEMORY_WINDOWS, 1) as u32)
+            .build();
+        {
+            let ui = ui.clone();
+            memory_combo.connect_selected_notify(move |combo| {
+                let ui = ui.clone();
+                let value = MEMORY_WINDOWS[combo.selected() as usize].to_string();
+                gtk4::glib::spawn_future_local(async move {
+                    if let Err(err) = ui
+                        .persist_hub_values(&[("memory_window", toml::Value::String(value))])
+                        .await
+                    {
+                        warn!(module = "llm_providers", error = %err, "memory_window persist failed");
+                    }
+                });
+            });
+        }
+        generation_group.add(&memory_combo);
+
+        let timeout_spin = adw::SpinRow::with_range(10.0, 600.0, 10.0);
+        timeout_spin.set_title("Request timeout (s)");
+        timeout_spin.set_value(ui.initial_int("request_timeout_secs", 120) as f64);
+        {
+            let ui = ui.clone();
+            timeout_spin.connect_changed(move |spin| {
+                let ui = ui.clone();
+                let value = spin.value() as i64;
+                gtk4::glib::spawn_future_local(async move {
+                    if let Err(err) = ui
+                        .persist_hub_values(&[("request_timeout_secs", toml::Value::Integer(value))])
+                        .await
+                    {
+                        warn!(module = "llm_providers", error = %err, "timeout persist failed");
+                    }
+                });
+            });
+        }
+        generation_group.add(&timeout_spin);
+
+        let force_switch = adw::SwitchRow::builder()
+            .title("Force JSON fallback")
+            .active(ui.initial_bool("force_json_fallback", false))
+            .build();
+        {
+            let ui = ui.clone();
+            force_switch.connect_active_notify(move |switch| {
+                let ui = ui.clone();
+                let value = switch.is_active();
+                gtk4::glib::spawn_future_local(async move {
+                    if let Err(err) = ui
+                        .persist_hub_values(&[("force_json_fallback", toml::Value::Boolean(value))])
+                        .await
+                    {
+                        warn!(module = "llm_providers", error = %err, "force_json_fallback persist failed");
+                    }
+                });
+            });
+        }
+        generation_group.add(&force_switch);
+
         page.add(&generation_group);
         page
     }
 }
 
-impl Default for LlmProvidersManager {
-    fn default() -> Self {
-        Self::new()
-    }
+/// Answer-style choices (PSD 6.3 Answer Style rows).
+const ANSWER_STYLES: [&str; 3] = ["strict_brief", "balanced", "deep_reasoning"];
+
+/// Memory-window choices (PSD 6.3 Memory Window rows; Ollama snaps these
+/// onto its num_ctx ladder).
+const MEMORY_WINDOWS: [&str; 3] = ["small_8k", "medium_16k", "large_32k"];
+
+/// One attached provider as seen by the AI Server page: identity, key
+/// policy (PSD 6.3 conditional API key field), current key state, and the
+/// typed handle behind "Connect & Load Models".
+#[derive(Clone)]
+struct ProviderUiInfo {
+    id: &'static str,
+    label: String,
+    requires_key: bool,
+    optional_key: bool,
+    key_configured: bool,
+    default_url: &'static str,
+    handle: Arc<dyn LlmProvider>,
 }
 
-/// Flatten the module's config table into display rows (PSD 5.2 sample keys).
-fn generation_summary(config: &SlackMemConfig) -> Vec<(&'static str, String)> {
-    let table = config
-        .modules
-        .get("llm_providers")
-        .map(|module| &module.values);
+/// Captured state behind the AI Server preferences page. Cloneable into
+/// GTK closures; every async helper is headless-testable (PSD 4.3 +
+/// PSD 5.2 persistence + PSD 5.3 secrets).
+#[derive(Clone)]
+struct AiServerUi {
+    providers: Vec<ProviderUiInfo>,
+    config: Arc<RwLock<SlackMemConfig>>,
+    secrets: Arc<dyn SecretStore>,
+    config_path: Option<PathBuf>,
+    runtime: Option<tokio::runtime::Handle>,
+}
 
-    let str_value = |key: &str, fallback: &'static str| -> String {
-        table
-            .and_then(|values| values.get(key))
-            .and_then(|value| value.as_str())
+/// Discovery outcome: models + round-trip latency for the badge.
+#[derive(Debug)]
+struct DiscoveryOutcome {
+    models: Vec<ModelDescriptor>,
+    latency_ms: u128,
+}
+
+impl AiServerUi {
+    /// Non-blocking config read (GUI thread; the write lock is only held
+    /// during lifecycle/persist moments).
+    fn hub_value(&self, key: &str) -> Option<toml::Value> {
+        Some(
+            self.config
+                .try_read()
+                .ok()?
+                .modules
+                .get("llm_providers")?
+                .values
+                .get(key)?
+                .clone(),
+        )
+    }
+
+    /// Selected provider index from `active_preset` (first provider when
+    /// unset).
+    fn initial_selection(&self) -> usize {
+        let preset = self
+            .hub_value("active_preset")
+            .and_then(|value| value.as_str().map(String::from));
+        self.providers
+            .iter()
+            .position(|provider| Some(provider.id) == preset.as_deref())
+            .unwrap_or(0)
+    }
+
+    /// Auto-filled URL: configured override or the provider default.
+    fn initial_url(&self, index: usize) -> String {
+        let Some(provider) = self.providers.get(index) else {
+            return String::new();
+        };
+        self.config
+            .try_read()
+            .ok()
+            .and_then(|config| {
+                config
+                    .modules
+                    .get(&format!("llm_providers.{}", provider.id))?
+                    .values
+                    .get("base_url")?
+                    .as_str()
+                    .map(String::from)
+            })
+            .unwrap_or_else(|| provider.default_url.to_string())
+    }
+
+    /// Selected index for a choice row from config (fallback index when
+    /// unset or unknown).
+    fn initial_choice(&self, key: &str, choices: &[&str], fallback: usize) -> usize {
+        self.hub_value(key)
+            .and_then(|value| value.as_str().map(String::from))
+            .and_then(|value| choices.iter().position(|choice| *choice == value))
             .unwrap_or(fallback)
-            .to_string()
-    };
+    }
 
-    vec![
-        ("Active preset", str_value("active_preset", "none")),
-        ("Answer style", str_value("answer_style", "balanced")),
-        ("Memory window", str_value("memory_window", "medium_16k")),
-        (
-            "Request timeout",
-            format!(
-                "{} s",
-                table
-                    .and_then(|values| values.get("request_timeout_secs"))
-                    .and_then(|value| value.as_integer())
-                    .unwrap_or(120)
-            ),
-        ),
-        (
-            "Force JSON fallback",
-            table
-                .and_then(|values| values.get("force_json_fallback"))
-                .and_then(|value| value.as_bool())
-                .unwrap_or(false)
-                .to_string(),
-        ),
-    ]
+    fn initial_int(&self, key: &str, fallback: i64) -> i64 {
+        self.hub_value(key)
+            .and_then(|value| value.as_integer())
+            .unwrap_or(fallback)
+    }
+
+    fn initial_bool(&self, key: &str, fallback: bool) -> bool {
+        self.hub_value(key)
+            .and_then(|value| value.as_bool())
+            .unwrap_or(fallback)
+    }
+
+    /// Update the in-memory config (PSD 5.2) and persist config.toml when a
+    /// path is known. Atomic-save (PSD 5.2) happens outside the lock.
+    async fn persist_values(
+        &self,
+        module_id: &str,
+        updates: &[(&str, toml::Value)],
+    ) -> Result<(), String> {
+        let snapshot = {
+            let mut config = self.config.write().await;
+            let module = config.modules.entry(module_id.to_string()).or_default();
+            for (key, value) in updates {
+                module.values.insert((*key).to_string(), value.clone());
+            }
+            config.clone()
+        };
+        if let Some(path) = &self.config_path {
+            snapshot.save(path).map_err(|err| err.to_string())?;
+        }
+        Ok(())
+    }
+
+    async fn persist_hub_values(&self, updates: &[(&str, toml::Value)]) -> Result<(), String> {
+        self.persist_values("llm_providers", updates).await
+    }
+
+    /// Persist a provider-owned value; `None` removes the key.
+    async fn persist_provider_value(
+        &self,
+        provider_id: &str,
+        key: &str,
+        value: Option<String>,
+    ) -> Result<(), String> {
+        let module_id = format!("llm_providers.{provider_id}");
+        match value {
+            Some(value) => {
+                self.persist_values(
+                    &module_id,
+                    &[(key, toml::Value::String(value))],
+                )
+                .await
+            }
+            None => {
+                let snapshot = {
+                    let mut config = self.config.write().await;
+                    if let Some(module) = config.modules.get_mut(&module_id) {
+                        module.values.remove(key);
+                    }
+                    config.clone()
+                };
+                if let Some(path) = &self.config_path {
+                    snapshot.save(path).map_err(|err| err.to_string())?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Store or clear the provider's Secret Service key (PSD 5.3). Async
+    /// work runs on the captured tokio runtime when available (oo7 needs a
+    /// reactor); otherwise inline on the caller's executor (tests).
+    async fn store_api_key(
+        &self,
+        provider_id: &str,
+        token: Option<String>,
+    ) -> Result<(), String> {
+        let key = format!("llm_api_key:{provider_id}");
+        let secrets = Arc::clone(&self.secrets);
+        let operation = async move {
+            match token {
+                Some(token) => secrets.set(&key, SecretValue::new(token)).await,
+                None => secrets.delete(&key).await,
+            }
+        };
+        let result = if let Some(runtime) = &self.runtime {
+            runtime
+                .spawn(operation)
+                .await
+                .map_err(|err| format!("key task join failed: {err}"))?
+        } else {
+            operation.await
+        };
+        result.map_err(|err| err.to_string())
+    }
+
+    /// "Connect & Load Models": discover models on the selected provider
+    /// and report round-trip latency (PSD 6.3). The HTTP hop runs on the
+    /// captured runtime so the GTK main loop never blocks.
+    async fn connect_and_discover(&self, provider_id: &str) -> Result<DiscoveryOutcome, String> {
+        let handle = self
+            .providers
+            .iter()
+            .find(|provider| provider.id == provider_id)
+            .ok_or_else(|| format!("unknown provider `{provider_id}`"))?
+            .handle
+            .clone();
+        let start = std::time::Instant::now();
+        let models = if let Some(runtime) = &self.runtime {
+            runtime
+                .spawn(async move { handle.discover_models().await })
+                .await
+                .map_err(|err| format!("discovery task join failed: {err}"))?
+        } else {
+            handle.discover_models().await
+        };
+        Ok(DiscoveryOutcome {
+            models: models.map_err(|err| err.to_string())?,
+            latency_ms: start.elapsed().as_millis(),
+        })
+    }
 }
 
 #[async_trait::async_trait]
@@ -259,33 +754,29 @@ impl FeatureModule for LlmProvidersManager {
     }
 
     fn register_ui(&self, slots: &mut UiSlotRegistry) {
-        let providers: Vec<(String, bool)> = self
-            .provider_handles()
-            .iter()
-            .map(|provider| {
-                (
-                    provider.info().display_name.to_string(),
-                    provider.info().requires_api_key,
-                )
-            })
-            .collect();
-        let config = Arc::clone(&self.config);
+        let ui_state = self.ai_server_ui();
         slots.register(UiSlotContribution::live(
             UiSlot::PreferencesPage,
             self.manifest().id,
             "AI Server",
             None,
-            std::rc::Rc::new(move || {
-                Self::build_preferences_page(&providers, &config).upcast::<gtk4::Widget>()
+            Rc::new(move || {
+                Self::build_preferences_page(ui_state.clone()).upcast::<gtk4::Widget>()
             }),
         ));
     }
 
     async fn init(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
         self.config = Arc::clone(&ctx.config);
+        self.secrets = Arc::clone(&ctx.secrets);
+        self.config_path = ctx.config_path.clone();
+        // Called inside the runtime's block_on: capture the handle so the
+        // AI Server page can drive async provider work off the GTK loop.
+        self.runtime = tokio::runtime::Handle::try_current().ok();
         info!(
             module = self.manifest().id,
             providers = self.provider_handles().len(),
+            runtime_available = self.runtime.is_some(),
             "LLM provider hub initialized"
         );
         Ok(())
@@ -615,5 +1106,121 @@ mod tests {
             manager.json_capability.lock().unwrap().get("fake"),
             Some(&crate::features::llm_providers::shared::JsonSchemaCapability::NativeUnsupported)
         );
+    }
+
+    #[tokio::test]
+    async fn ai_server_ui_initial_state_comes_from_config() {
+        let ctx = test_context(Some("fake")).await;
+        let mut manager = LlmProvidersManager::new();
+        let fake_module = FakeProviderModule::new();
+        manager
+            .attach_child(Box::new(fake_module))
+            .expect("attach fake provider");
+        manager.init(&ctx).await.expect("init");
+
+        let ui = manager.ai_server_ui();
+        assert_eq!(ui.providers.len(), 1);
+        assert_eq!(ui.providers[0].id, "fake");
+        assert_eq!(ui.initial_selection(), 0, "active_preset=fake selects it");
+        assert_eq!(
+            ui.initial_url(0),
+            "http://127.0.0.1:1",
+            "provider default auto-fills the URL row"
+        );
+        assert_eq!(
+            ui.initial_choice("answer_style", &ANSWER_STYLES, 1),
+            1,
+            "balanced fallback"
+        );
+    }
+
+    #[tokio::test]
+    async fn persist_helpers_write_config_file_and_secrets() {
+        use crate::core::shared_services::config::SlackMemConfig;
+
+        let root = unique_root();
+        std::fs::create_dir_all(&root).expect("root dir");
+        let config_path = root.join("config.toml");
+
+        let ui = AiServerUi {
+            providers: Vec::new(),
+            config: Arc::new(RwLock::new(SlackMemConfig::default())),
+            secrets: Arc::new(InMemorySecretStore::new()),
+            config_path: Some(config_path.clone()),
+            runtime: None,
+        };
+
+        // Hub values (PSD 5.2 sample keys) persist and reload from disk.
+        ui.persist_hub_values(&[
+            ("active_preset", toml::Value::String("fake".into())),
+            ("answer_style", toml::Value::String("deep_reasoning".into())),
+            ("memory_window", toml::Value::String("large_32k".into())),
+            ("request_timeout_secs", toml::Value::Integer(300)),
+            ("force_json_fallback", toml::Value::Boolean(true)),
+        ])
+        .await
+        .expect("hub persist");
+        let reloaded = SlackMemConfig::load(&config_path).expect("reload");
+        let hub = &reloaded.modules["llm_providers"];
+        assert_eq!(hub.values["active_preset"].as_str(), Some("fake"));
+        assert_eq!(hub.values["answer_style"].as_str(), Some("deep_reasoning"));
+        assert_eq!(hub.values["memory_window"].as_str(), Some("large_32k"));
+        assert_eq!(hub.values["request_timeout_secs"].as_integer(), Some(300));
+        assert_eq!(hub.values["force_json_fallback"].as_bool(), Some(true));
+
+        // Provider-owned URL persists; clearing removes the key.
+        ui.persist_provider_value("fake", "base_url", Some("http://192.168.1.20:8000".into()))
+            .await
+            .expect("provider persist");
+        let reloaded = SlackMemConfig::load(&config_path).expect("reload");
+        assert_eq!(
+            reloaded.modules["llm_providers.fake"].values["base_url"].as_str(),
+            Some("http://192.168.1.20:8000")
+        );
+        ui.persist_provider_value("fake", "base_url", None)
+            .await
+            .expect("provider clear");
+        let reloaded = SlackMemConfig::load(&config_path).expect("reload");
+        assert!(
+            reloaded.modules["llm_providers.fake"].values.get("base_url").is_none(),
+            "cleared URL keys are removed from the provider table"
+        );
+
+        // API keys flow through the Secret Service (PSD 5.3); an empty
+        // entry deletes rather than stores an empty secret. (The trait is
+        // already in scope via the struct field import.)
+        ui.store_api_key("fake", Some("sk-test".into()))
+            .await
+            .expect("key store");
+        assert!(
+            ui.secrets.get("llm_api_key:fake").await.unwrap().is_some()
+        );
+        ui.store_api_key("fake", None).await.expect("key clear");
+        assert!(ui.secrets.get("llm_api_key:fake").await.unwrap().is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn connect_and_discover_reports_latency_and_unknown_provider() {
+        let ctx = test_context(None).await;
+        let mut manager = LlmProvidersManager::new();
+        let fake_module = FakeProviderModule::new();
+        manager
+            .attach_child(Box::new(fake_module))
+            .expect("attach fake provider");
+        manager.init(&ctx).await.expect("init");
+        let ui = manager.ai_server_ui();
+
+        let outcome = ui.connect_and_discover("fake").await.expect("discovery");
+        assert_eq!(outcome.models.len(), 0, "fake provider discovers nothing");
+        // Latency is measured around the (inline, runtime-less) call.
+        assert!(outcome.latency_ms < 60_000);
+
+        let err = ui
+            .connect_and_discover("ghost")
+            .await
+            .expect_err("unknown provider");
+        assert!(err.contains("unknown provider `ghost`"));
     }
 }

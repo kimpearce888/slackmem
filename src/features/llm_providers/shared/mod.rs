@@ -214,6 +214,14 @@ pub trait LlmProvider: Send + Sync {
         &self,
         request: ChatRequest,
     ) -> Result<tokio::sync::mpsc::Receiver<Result<ChatStreamChunk, LlmError>>, LlmError>;
+
+    /// Whether an API key is currently configured, for the preferences UI
+    /// (PSD 6.3: conditional API key field + required-key hint). `None`
+    /// when the provider does not use keys (Ollama) or does not expose the
+    /// state.
+    fn api_key_configured(&self) -> Option<bool> {
+        None
+    }
 }
 
 /// Concrete wrapper letting the manager downcast a subfeature's erased

@@ -539,6 +539,10 @@ impl<T: UnslothTransport> LlmProvider for UnslothStudioProvider<T> {
 
         Ok(rx)
     }
+
+    fn api_key_configured(&self) -> Option<bool> {
+        Some(self.bearer_configured())
+    }
 }
 
 /// Shared OpenAI chunk parser (same SSE wire format as LM Studio).

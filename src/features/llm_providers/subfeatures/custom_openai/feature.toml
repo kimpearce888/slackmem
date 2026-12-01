@@ -1,0 +1,20 @@
+[module]
+id = "llm_providers.custom_openai"
+name = "Custom OpenAI-Compatible Provider"
+version = "1.0.0"
+kind = "subfeature"
+parent = "llm_providers"
+entry_struct = "CustomOpenAiModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["llm_providers"]
+optional = []
+
+[capabilities]
+provides = ["llm_provider:custom_openai"]
+ui_slots = ["preferences.ai_server.preset"]
