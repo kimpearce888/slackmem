@@ -83,7 +83,7 @@
       "P1-05"
     ],
     "verification": "cargo test unsloth_studio && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P1-09",

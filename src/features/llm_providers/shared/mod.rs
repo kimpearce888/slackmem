@@ -66,6 +66,12 @@ pub enum LlmError {
     /// Provider ID not attached to the manager.
     #[error("provider `{0}` is not attached to the manager")]
     UnknownProvider(String),
+    /// The provider REQUIRES an API key (PSD 6.3.3 Unsloth Studio) but none
+    /// is configured. The preferences UI renders the inline setup hint.
+    #[error(
+        "provider `{provider}` requires an API key; configure the Bearer          token via Settings → AI Server → API key"
+    )]
+    MissingApiKey { provider: String },
 }
 
 // ---------------------------------------------------------------------------
