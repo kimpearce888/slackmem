@@ -62,6 +62,34 @@ impl ModuleRegistry {
         modules
     }
 
+    /// Collect every runtime-enabled module's UI contributions into the
+    /// shell slot ledger (PSD 4.3, `P1-03`).
+    ///
+    /// Called once after `init_all`/`start_all` on the GTK main thread. The
+    /// walk order is topological, so parent features contribute before their
+    /// subfeatures and the resulting slot order is stable. Runtime-disabled
+    /// modules are skipped, matching the `init`/`start` filter exactly.
+    pub async fn collect_ui_slots(
+        &self,
+        ctx: &ModuleContext,
+    ) -> crate::core::application::ui_slots::UiSlotRegistry {
+        let mut slots = crate::core::application::ui_slots::UiSlotRegistry::new();
+        for module in self.walk() {
+            let manifest = module.manifest();
+            let enabled = ctx
+                .config
+                .read()
+                .await
+                .is_enabled(manifest.id, manifest.runtime_enabled_by_default);
+            if !enabled {
+                tracing::debug!(module = manifest.id, "runtime-disabled: skipping UI slots");
+                continue;
+            }
+            module.register_ui(&mut slots);
+        }
+        slots
+    }
+
     /// Run `init` on every runtime-enabled module in topological order.
     pub async fn init_all(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
         let meta: Vec<(&'static str, bool)> = self

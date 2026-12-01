@@ -28,7 +28,7 @@
       "P1-02"
     ],
     "verification": "cargo check --all-targets && ./scripts/verify.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P1-04",

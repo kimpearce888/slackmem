@@ -13,6 +13,7 @@ use thiserror::Error;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
+pub mod gui_shell;
 pub mod ui_slots;
 
 use crate::core::communication::EventBus;

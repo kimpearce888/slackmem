@@ -1,10 +1,11 @@
 //! Dynamic UI slot registry (PSD 4.3).
 //!
 //! The root window shell never hardcodes pages or preference tabs: enabled
-//! modules contribute typed entries into these slots at startup. P1-03
-//! upgrades the registered values into live Relm4 components; P1-02 ships
-//! the typed contribution bookkeeping so the removal matrix can already be
-//! enforced statically.
+//! modules contribute typed entries into these slots at startup via
+//! `FeatureModule::register_ui`. Contributions may be bookkeeping-only
+//! (`widget: None`) or carry a live [`SlotWidgetFactory`] that the Relm4
+//! GUI shell (`core/application/gui_shell`, `P1-03`) invokes on the GTK
+//! main thread to mount the module's views into the fixed host containers.
 
 /// The fixed host containers exposed by the shell (PSD 4.3 slot table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,9 +38,33 @@ impl UiSlot {
     }
 }
 
-/// One module's claim on a shell slot at startup (P1-02 bookkeeping form;
-/// the GUI shell swaps these for live components in P1-03).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Factory invoked by the GUI shell on the GTK main thread to materialize a
+/// module's live widget for a slot (PSD 4.3, `P1-03`).
+///
+/// Per-slot widget contract — the returned widget must be (or downcast to):
+///
+/// | Slot | Required widget type | Placed into |
+/// | --- | --- | --- |
+/// | `nav.primary` | `gtk4::Widget` | `GtkStack` page (title = `title`) |
+/// | `sidebar.status` | `gtk4::Widget` | Status card pill row |
+/// | `drawer.inspector` | `gtk4::Widget` | Inspector drawer `GtkStack` page |
+/// | `preferences.page` | `libadwaita::PreferencesPage` | `AdwPreferencesDialog` tab |
+/// | `preferences.section` | `libadwaita::PreferencesGroup` | Group under the `detail`-named page |
+/// | `modal.onboarding` | `libadwaita::Dialog` or `gtk4::Window` | Presented at startup |
+///
+/// Factories are plain `Fn` builders so the ledger stays cloneable and the
+/// shell can rebuild stateless views on demand (e.g. re-open preferences).
+/// Stateful Relm4 components live inside the contributing module: it keeps
+/// its `relm4::Controller` (interior-mutable behind `&self`) and the factory
+/// only hands out `controller.widget()` clones.
+pub type SlotWidgetFactory = std::rc::Rc<dyn Fn() -> gtk4::Widget + 'static>;
+
+/// One module's claim on a shell slot at startup.
+///
+/// `widget: None` marks pure bookkeeping entries (modules without a GUI,
+/// removal probes, unit tests); `widget: Some(factory)` makes the GUI shell
+/// build the module's live Relm4/GTK output when materializing the slot.
+#[derive(Clone)]
 pub struct UiSlotContribution {
     /// Host container being claimed.
     pub slot: UiSlot,
@@ -47,6 +72,55 @@ pub struct UiSlotContribution {
     pub module_id: &'static str,
     /// Display title (nav label, preferences tab title, ...).
     pub title: &'static str,
+    /// Optional targeting key: e.g. `preferences.section` names the
+    /// `preferences.page` key that owns the group. `None` elsewhere.
+    pub detail: Option<&'static str>,
+    /// Live widget factory; `None` for bookkeeping-only contributions.
+    pub widget: Option<SlotWidgetFactory>,
+}
+
+impl UiSlotContribution {
+    /// Bookkeeping-only contribution (no live widget).
+    pub const fn bookkeeping(slot: UiSlot, module_id: &'static str, title: &'static str) -> Self {
+        Self {
+            slot,
+            module_id,
+            title,
+            detail: None,
+            widget: None,
+        }
+    }
+
+    /// Live contribution carrying a widget factory for the given slot.
+    pub fn live(
+        slot: UiSlot,
+        module_id: &'static str,
+        title: &'static str,
+        detail: Option<&'static str>,
+        widget: SlotWidgetFactory,
+    ) -> Self {
+        Self {
+            slot,
+            module_id,
+            title,
+            detail,
+            widget: Some(widget),
+        }
+    }
+}
+
+// Manual `Debug`: widget factories are opaque closures, so only their
+// presence is reported (never invoked or leaked through logging).
+impl std::fmt::Debug for UiSlotContribution {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UiSlotContribution")
+            .field("slot", &self.slot)
+            .field("module_id", &self.module_id)
+            .field("title", &self.title)
+            .field("detail", &self.detail)
+            .field("widget", &self.widget.is_some())
+            .finish()
+    }
 }
 
 /// Startup-time slot ledger populated by `register_ui` calls.
@@ -79,8 +153,8 @@ impl UiSlotRegistry {
     pub fn contributions_for(&self, slot: UiSlot) -> Vec<UiSlotContribution> {
         self.contributions
             .iter()
-            .copied()
             .filter(|c| c.slot == slot)
+            .cloned()
             .collect()
     }
 }
@@ -88,6 +162,7 @@ impl UiSlotRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gtk4::glib::object::Cast as _;
 
     #[test]
     fn slot_strings_match_psd_table() {
@@ -102,21 +177,21 @@ mod tests {
     #[test]
     fn replacement_replaces_same_slot_and_module_only() {
         let mut slots = UiSlotRegistry::new();
-        slots.register(UiSlotContribution {
-            slot: UiSlot::NavPrimary,
-            module_id: "assistant",
-            title: "Ask",
-        });
-        slots.register(UiSlotContribution {
-            slot: UiSlot::NavPrimary,
-            module_id: "assistant",
-            title: "Ask v2",
-        });
-        slots.register(UiSlotContribution {
-            slot: UiSlot::NavPrimary,
-            module_id: "search.search_explorer",
-            title: "Search",
-        });
+        slots.register(UiSlotContribution::bookkeeping(
+            UiSlot::NavPrimary,
+            "assistant",
+            "Ask",
+        ));
+        slots.register(UiSlotContribution::bookkeeping(
+            UiSlot::NavPrimary,
+            "assistant",
+            "Ask v2",
+        ));
+        slots.register(UiSlotContribution::bookkeeping(
+            UiSlot::NavPrimary,
+            "search.search_explorer",
+            "Search",
+        ));
 
         let nav = slots.contributions_for(UiSlot::NavPrimary);
         assert_eq!(
@@ -126,5 +201,42 @@ mod tests {
         );
         assert_eq!(nav[0].title, "Ask v2");
         assert_eq!(nav[1].module_id, "search.search_explorer");
+    }
+
+    #[test]
+    fn live_contributions_clone_and_keep_factories() {
+        let mut slots = UiSlotRegistry::new();
+        let factory: SlotWidgetFactory =
+            std::rc::Rc::new(|| gtk4::Label::new(Some("stub")).upcast::<gtk4::Widget>());
+        slots.register(UiSlotContribution::live(
+            UiSlot::SidebarStatus,
+            "collection.realtime_sync",
+            "Sync",
+            None,
+            std::rc::Rc::clone(&factory),
+        ));
+
+        let pills = slots.contributions_for(UiSlot::SidebarStatus);
+        assert_eq!(pills.len(), 1);
+        assert!(pills[0].widget.is_some(), "factory must survive the ledger");
+        assert!(pills[0].detail.is_none());
+
+        // The ledger stays cloneable (Rc factories) for shell plumbing.
+        let cloned = slots.clone();
+        assert_eq!(cloned.contributions_for(UiSlot::SidebarStatus).len(), 1);
+    }
+
+    #[test]
+    fn section_detail_targets_its_preferences_page() {
+        let mut slots = UiSlotRegistry::new();
+        slots.register(UiSlotContribution {
+            slot: UiSlot::PreferencesSection,
+            module_id: "llm_providers.ollama",
+            title: "Ollama",
+            detail: Some("ai_server"),
+            widget: None,
+        });
+        let sections = slots.contributions_for(UiSlot::PreferencesSection);
+        assert_eq!(sections[0].detail, Some("ai_server"));
     }
 }
