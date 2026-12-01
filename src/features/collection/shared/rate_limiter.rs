@@ -119,6 +119,10 @@ impl WorkspaceBucket {
 pub struct RateLimiter {
     buckets: Mutex<HashMap<String, WorkspaceBucket>>,
     default_mode: PacingMode,
+    /// Multiplier applied to every scheduled delay. Production uses 1.0;
+    /// tests pass a tiny scale so PSD-mandated Retry-After waits don't
+    /// slow the suite while still exercising the full 429 flow.
+    time_scale: f64,
 }
 
 impl Default for RateLimiter {
@@ -134,6 +138,16 @@ impl RateLimiter {
         Self {
             buckets: Mutex::new(HashMap::new()),
             default_mode: mode,
+            time_scale: 1.0,
+        }
+    }
+
+    /// Test/CI constructor: `scale` multiplies every delay (0.0 = no real
+    /// sleep while the pacing MATH stays fully exercised).
+    pub fn with_time_scale(mode: PacingMode, scale: f64) -> Self {
+        Self {
+            time_scale: scale.clamp(0.0, 1.0e6),
+            ..Self::new(mode)
         }
     }
 
@@ -175,10 +189,10 @@ impl RateLimiter {
             let forced = plan_delay_ms(bucket.mode, bucket.consecutive_429s, Some(secs));
             if forced > delay_ms {
                 bucket.next_ready = now + Duration::from_millis(forced);
-                return forced;
+                return (forced as f64 * self.time_scale) as u64;
             }
         }
-        delay_ms
+        (delay_ms as f64 * self.time_scale) as u64
     }
 
     /// Record the outcome of a Slack call. `retry_after_secs` present

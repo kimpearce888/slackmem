@@ -311,6 +311,85 @@ impl<'a> SlackRepository<'a> {
         .map_err(RepoError::Sql)
     }
 
+    /// Resume cursor for a channel's checkpoint (PSD 6.1.3: pages resume
+    /// where the last committed checkpoint left off).
+    pub fn resume_cursor(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        kind: &str,
+    ) -> Result<Option<String>, RepoError> {
+        self.host.with_connection(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT cursor FROM sync_state
+                 WHERE workspace_id = ?1 AND channel_id = ?2 AND kind = ?3",
+            )?;
+            let mut rows = statement.query(params![workspace_id, channel_id, kind])?;
+            if let Some(row) = rows.next()? {
+                Ok(row.get(0)?)
+            } else {
+                Ok(None)
+            }
+        })
+        .map_err(RepoError::Sql)
+    }
+
+    /// Enqueue a thread parent for the replies pass (idempotent).
+    pub fn enqueue_thread(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        thread_ts: &str,
+    ) -> Result<(), RepoError> {
+        self.host.with_connection(|connection| {
+            connection.execute(
+                "INSERT OR IGNORE INTO thread_sync_queue
+                    (workspace_id, channel_id, thread_ts, state, attempts)
+                 VALUES (?1, ?2, ?3, 'pending', 0)",
+                params![workspace_id, channel_id, thread_ts],
+            )?;
+            Ok(())
+        })
+        .map_err(RepoError::Sql)
+    }
+
+    /// Pending thread queue entries (oldest first).
+    pub fn pending_threads(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<(String, String)>, RepoError> {
+        self.host.with_connection(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT channel_id, thread_ts FROM thread_sync_queue
+                 WHERE workspace_id = ?1 AND state = 'pending'
+                 ORDER BY thread_ts",
+            )?;
+            let rows = statement.query_map(params![workspace_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .map_err(RepoError::Sql)
+    }
+
+    /// Mark a queue entry done (idempotent).
+    pub fn mark_thread_done(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        thread_ts: &str,
+    ) -> Result<(), RepoError> {
+        self.host.with_connection(|connection| {
+            connection.execute(
+                "UPDATE thread_sync_queue SET state = 'done'
+                 WHERE workspace_id = ?1 AND channel_id = ?2 AND thread_ts = ?3",
+                params![workspace_id, channel_id, thread_ts],
+            )?;
+            Ok(())
+        })
+        .map_err(RepoError::Sql)
+    }
+
     /// Count reaction rows for one message (test helper).
     pub fn reaction_count(
         &self,

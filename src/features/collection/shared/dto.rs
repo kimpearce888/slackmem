@@ -142,6 +142,9 @@ pub struct UsersPage {
     pub ok: bool,
     #[serde(default)]
     pub members: Vec<SlackUser>,
+    /// `response_metadata.next_cursor` for pagination.
+    #[serde(default)]
+    pub response_metadata: Option<ResponseMetadata>,
 }
 
 /// `conversations.list` envelope.
@@ -151,6 +154,9 @@ pub struct ChannelsPage {
     pub ok: bool,
     #[serde(default)]
     pub channels: Vec<SlackChannel>,
+    /// `response_metadata.next_cursor` for pagination.
+    #[serde(default)]
+    pub response_metadata: Option<ResponseMetadata>,
 }
 
 #[cfg(test)]
