@@ -7,7 +7,11 @@ parent = "settings"
 entry_struct = "AiServerTabModule"
 
 [lifecycle]
-build_enabled = true
+# Retired at P1-05: `llm_providers` (PSD 4.3 Tab 1 owner / PSD 6.3) now
+# registers the real AI Server preferences tab. Kept dormant on disk so the
+# removal matrix still proves the settings tree compiles without siblings;
+# delete this folder wholesale when the dormant code has no remaining value.
+build_enabled = false
 runtime_enabled_by_default = true
 removable = true
 

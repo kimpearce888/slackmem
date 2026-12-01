@@ -1,0 +1,19 @@
+[module]
+id = "llm_providers"
+name = "LLM Providers"
+version = "1.0.0"
+kind = "feature"
+entry_struct = "LlmProvidersManager"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = []
+optional = []
+
+[capabilities]
+provides = ["llm.hub"]
+ui_slots = ["preferences.page", "sidebar.status"]

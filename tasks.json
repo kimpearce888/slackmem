@@ -50,7 +50,7 @@
       "P1-02"
     ],
     "verification": "cargo test features::llm_providers && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P1-06",

@@ -21,6 +21,19 @@ pub use registry::ModuleRegistry;
 
 use crate::core::application::ui_slots::UiSlotRegistry;
 
+/// Erased payload handed from a subfeature to its parent manager through the
+/// parent's `shared/` domain traits (PSD 4.1 "Parent-Child Capability
+/// Interfaces").
+///
+/// Rust cannot downcast `dyn Any` to another trait object, so the subfeature
+/// wraps its typed handle (e.g. `features::llm_providers::shared::
+/// LlmProviderHandle(Arc<dyn LlmProvider>)`) in this blanket-erased carrier
+/// and the parent downcasts to the CONCRETE wrapper defined in its own
+/// `shared/` layer. Core never inspects the payload.
+pub trait DomainCapability: std::any::Any + Send + Sync + 'static {}
+
+impl<T: std::any::Any + Send + Sync + 'static> DomainCapability for T {}
+
 /// The recursive vertical-slice contract every SlackMem module implements.
 #[async_trait::async_trait]
 pub trait FeatureModule: Send + Sync {
@@ -57,6 +70,14 @@ pub trait FeatureModule: Send + Sync {
     /// Shared (read-only) manager view so the registry can walk or query a
     /// subtree without owning the module mutably.
     fn as_manager_ref(&self) -> Option<&dyn FeatureManager> {
+        None
+    }
+
+    /// Domain capability exposure point (PSD 4.1): a subfeature hands its
+    /// parent a typed handle from the PARENT's `shared/` layer, erased as
+    /// [`DomainCapability`]. The parent downcasts to the concrete wrapper
+    /// type defined in its own `shared/` folder. Default: no capability.
+    fn domain_capability(&self) -> Option<std::sync::Arc<dyn DomainCapability>> {
         None
     }
 }

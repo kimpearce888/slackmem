@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn generated_tree_wires_settings_with_four_tab_children() {
+    fn generated_tree_wires_settings_with_active_tab_children() {
         let registry = crate::build_module_tree();
         let modules = registry.walk();
 
@@ -182,17 +182,21 @@ mod tests {
         assert_eq!(
             ids,
             vec![
-                "settings.ai_server",
                 "settings.intelligence",
                 "settings.slack_sync",
                 "settings.storage_privacy",
             ],
-            "codegen attaches children in topological/ID order"
+            "codegen attaches build-enabled children in topological/ID order; \
+             settings.ai_server is dormant since P1-05 (llm_providers owns Tab 1)"
+        );
+        assert!(
+            !modules.iter().any(|m| m.manifest().id == "settings.ai_server"),
+            "the retired placeholder must not be part of the compiled tree"
         );
     }
 
     #[tokio::test]
-    async fn collect_ui_slots_exposes_four_fallback_preference_tabs() {
+    async fn collect_ui_slots_exposes_the_remaining_fallback_preference_tabs() {
         let root = unique_root();
         let home = root.to_str().expect("utf8 temp root").to_string();
         let env = MockEnv::new(&[("HOME", home.as_str())]);
@@ -219,7 +223,12 @@ mod tests {
         assert_eq!(
             titles,
             vec!["AI Server", "Intelligence", "Slack Sync", "Storage & Privacy"],
-            "every settings subfeature registers its fallback preferences tab"
+            "the full tree still shows four tabs, but Tab 1 is now owned by \
+             llm_providers instead of the retired settings.ai_server placeholder"
+        );
+        assert_eq!(
+            plan.preference_pages[0].module_id, "llm_providers",
+            "Tab 1 owner is the llm_providers hub (PSD 4.3/6.3)"
         );
         // The hub contributes no nav pages, pills, drawers or onboarding.
         assert!(plan.nav.is_empty());
