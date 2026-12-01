@@ -1,0 +1,20 @@
+[module]
+id = "collection.realtime_sync"
+name = "Realtime Sync"
+version = "1.0.0"
+kind = "subfeature"
+parent = "collection"
+entry_struct = "RealtimeSyncModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["collection"]
+optional = ["collection.cdp_auth"]
+
+[capabilities]
+provides = ["collection.realtime"]
+ui_slots = ["sidebar.status"]

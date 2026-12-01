@@ -230,9 +230,12 @@ mod tests {
             plan.preference_pages[0].module_id, "llm_providers",
             "Tab 1 owner is the llm_providers hub (PSD 4.3/6.3)"
         );
-        // The hub contributes no nav pages, pills, drawers or onboarding.
+        // The hub contributes no nav pages, drawers or onboarding. The
+        // one status pill belongs to collection.realtime_sync (PSD 4.3
+        // gives the live Sync pill to that subfeature, not to settings).
         assert!(plan.nav.is_empty());
-        assert!(plan.status_pills.is_empty());
+        assert_eq!(plan.status_pills.len(), 1);
+        assert_eq!(plan.status_pills[0].module_id, "collection.realtime_sync");
         assert!(plan.drawer.is_empty());
         assert!(plan.onboarding.is_none());
 

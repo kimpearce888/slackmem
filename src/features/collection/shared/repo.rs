@@ -224,8 +224,49 @@ impl<'a> SlackRepository<'a> {
         .map_err(RepoError::Sql)
     }
 
-    /// Replace the reaction set of one message (realtime
-    /// `reaction_added`/`reaction_removed` flow through the same path).
+    /// Add one reaction row (realtime `reaction_added`; idempotent —
+    /// re-delivery of the same (message, name, user) is a no-op).
+    pub fn add_reaction(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        message_ts: &str,
+        name: &str,
+        user_id: &str,
+    ) -> Result<(), RepoError> {
+        self.host.with_connection(|connection| {
+            connection.execute(
+                "INSERT OR IGNORE INTO reactions (workspace_id, channel_id,
+                    message_ts, name, user_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![workspace_id, channel_id, message_ts, name, user_id],
+            )?;
+            Ok(())
+        })
+        .map_err(RepoError::Sql)
+    }
+
+    /// Remove one reaction row (realtime `reaction_removed`; idempotent).
+    pub fn remove_reaction(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        message_ts: &str,
+        name: &str,
+        user_id: &str,
+    ) -> Result<(), RepoError> {
+        self.host.with_connection(|connection| {
+            connection.execute(
+                "DELETE FROM reactions WHERE workspace_id = ?1 AND channel_id = ?2
+                   AND message_ts = ?3 AND name = ?4 AND user_id = ?5",
+                params![workspace_id, channel_id, message_ts, name, user_id],
+            )?;
+            Ok(())
+        })
+        .map_err(RepoError::Sql)
+    }
+
+    /// Replace the reaction set of one message (backfill path).
     pub fn replace_reactions(
         &self,
         workspace_id: &str,
@@ -287,6 +328,29 @@ impl<'a> SlackRepository<'a> {
         self.host.with_connection(|connection| {
             let mut statement = connection.prepare(
                 "SELECT text FROM messages
+                 WHERE workspace_id = ?1 AND channel_id = ?2 AND ts = ?3",
+            )?;
+            let mut rows = statement.query(params![workspace_id, channel_id, ts])?;
+            if let Some(row) = rows.next()? {
+                Ok(Some(row.get(0)?))
+            } else {
+                Ok(None)
+            }
+        })
+        .map_err(RepoError::Sql)
+    }
+
+    /// SQLite rowid of a message row (the `MessageMutated` event payload,
+    /// PSD 4.2 contract).
+    pub fn message_rowid(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        ts: &str,
+    ) -> Result<Option<i64>, RepoError> {
+        self.host.with_connection(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT rowid FROM messages
                  WHERE workspace_id = ?1 AND channel_id = ?2 AND ts = ?3",
             )?;
             let mut rows = statement.query(params![workspace_id, channel_id, ts])?;
