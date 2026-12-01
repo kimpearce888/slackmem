@@ -1,0 +1,19 @@
+[module]
+id = "intelligence"
+name = "Intelligence"
+version = "1.0.0"
+kind = "feature"
+entry_struct = "IntelligenceManager"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = []
+optional = ["search"]
+
+[capabilities]
+provides = ["intelligence.gate"]
+ui_slots = []

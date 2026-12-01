@@ -1,0 +1,20 @@
+[module]
+id = "intelligence.power_idle_gate"
+name = "Power & Idle Gate"
+version = "1.0.0"
+kind = "subfeature"
+parent = "intelligence"
+entry_struct = "PowerIdleGateModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["intelligence"]
+optional = []
+
+[capabilities]
+provides = ["intelligence.power_idle_gate"]
+ui_slots = []

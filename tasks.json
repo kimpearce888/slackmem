@@ -273,7 +273,7 @@
       "P4-02"
     ],
     "verification": "cargo test power_idle_gate && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P5-02",
