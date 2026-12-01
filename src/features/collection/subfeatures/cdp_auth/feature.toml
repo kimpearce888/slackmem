@@ -1,0 +1,20 @@
+[module]
+id = "collection.cdp_auth"
+name = "Browser Auth Bootstrap"
+version = "1.0.0"
+kind = "subfeature"
+parent = "collection"
+entry_struct = "CdpAuthModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["collection"]
+optional = []
+
+[capabilities]
+provides = ["collection.cdp_auth"]
+ui_slots = ["preferences.slack_sync.section"]

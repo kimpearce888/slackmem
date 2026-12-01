@@ -141,7 +141,7 @@
       "P2-02"
     ],
     "verification": "cargo test cdp_auth && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P2-05",

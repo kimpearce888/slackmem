@@ -3352,6 +3352,7 @@ dependencies = [
  "chromiumoxide",
  "chrono",
  "fastembed",
+ "futures",
  "getrandom 0.3.4",
  "gtk4",
  "libadwaita",

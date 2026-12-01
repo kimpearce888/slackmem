@@ -28,6 +28,9 @@ fastembed = { version = "7.8.0", default-features = false, features = ["hf-hub",
 # tokio-only (no runtime feature); we disable defaults and select `rustls`
 # TLS to preserve the locked zero-OpenSSL/no-native-tls security posture.
 chromiumoxide = { version = "0.9.1", default-features = false, features = ["bytes", "rustls", "zip8"] }
+# Needed to drive chromiumoxide's `Handler` Stream (PSD-deviation: already in
+# the dependency graph via chromiumoxide; documented in PROGRESS.md).
+futures = { version = "0.3", default-features = false, features = ["std"] }
 relm4 = { version = "0.11.0", features = ["libadwaita"] }
 relm4-components = "0.11.0"
 # PSD 5.1 pins `gtk4 0.9` / `libadwaita 0.7`, but the locked `relm4 0.11.0` is
