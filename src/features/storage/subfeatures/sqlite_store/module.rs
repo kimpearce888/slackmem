@@ -219,11 +219,11 @@ mod tests {
         // discovered through the storage subtree's capability handle. The
         // storage baseline was ALREADY applied during `init` (the host
         // opens with it); the collection schema is NEW here — this run
-        // applies exactly that one (P2-02 registered the core Slack
-        // tables on the collection manager).
+        // applies exactly the NEW schemas (P2-02 collection tables +
+        // P3-01 indexing chunks schema).
         let applied_first =
             run_database_migrations(&registry, &ctx).await.expect("migrations run");
-        assert_eq!(applied_first, 1, "collection tables apply once here");
+        assert_eq!(applied_first, 2, "collection + indexing tables apply once here");
 
         let applied_again =
             run_database_migrations(&registry, &ctx).await.expect("second run");

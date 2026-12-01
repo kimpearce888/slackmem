@@ -1,0 +1,19 @@
+[module]
+id = "indexing"
+name = "Indexing"
+version = "1.0.0"
+kind = "feature"
+entry_struct = "IndexingManager"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = []
+optional = ["storage"]
+
+[capabilities]
+provides = ["indexing.chunks"]
+ui_slots = []

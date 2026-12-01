@@ -190,7 +190,7 @@
       "P2-02"
     ],
     "verification": "cargo test chunker && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P3-02",

@@ -1,0 +1,20 @@
+[module]
+id = "indexing.chunker"
+name = "Thread-Atomic Chunker"
+version = "1.0.0"
+kind = "subfeature"
+parent = "indexing"
+entry_struct = "ChunkerModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["indexing"]
+optional = []
+
+[capabilities]
+provides = ["indexing.chunker"]
+ui_slots = []
