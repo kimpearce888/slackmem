@@ -363,6 +363,21 @@ impl<'a> SlackRepository<'a> {
         .map_err(RepoError::Sql)
     }
 
+    /// All discovered channels as `(id, name)` — the Channel ON/OFF list's
+    /// population source (PSD 4.3).
+    pub fn list_channels(&self) -> Result<Vec<(String, String)>, RepoError> {
+        self.host.with_connection(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT id, name FROM channels ORDER BY name",
+            )?;
+            let rows = statement.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .map_err(RepoError::Sql)
+    }
+
     /// Count messages for one channel (test/backfill progress helper).
     pub fn message_count(&self, workspace_id: &str, channel_id: &str) -> Result<u64, RepoError> {
         self.host.with_connection(|connection| {

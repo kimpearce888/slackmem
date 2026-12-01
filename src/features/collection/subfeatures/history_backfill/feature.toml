@@ -17,4 +17,4 @@ optional = ["collection.cdp_auth"]
 
 [capabilities]
 provides = ["collection.backfill"]
-ui_slots = ["preferences.slack_sync.section"]
+ui_slots = ["preferences.collection.section"]

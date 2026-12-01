@@ -389,7 +389,7 @@ impl FeatureModule for HistoryBackfillModule {
             UiSlot::PreferencesSection,
             self.manifest().id,
             "Channel ON/OFF List & Sync Speed",
-            Some("settings.slack_sync"),
+            Some("collection"),
             std::rc::Rc::new(move || {
                 let group = adw::PreferencesGroup::new();
                 group.set_title("Backfill");

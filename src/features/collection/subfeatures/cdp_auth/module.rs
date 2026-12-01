@@ -234,7 +234,7 @@ impl FeatureModule for CdpAuthModule {
             UiSlot::PreferencesSection,
             self.manifest().id,
             "Sign In / Re-Authenticate",
-            Some("settings.slack_sync"),
+            Some("collection"),
             std::rc::Rc::new(move || {
                 let row = adw::ActionRow::builder()
                     .title("Sign In / Re-Authenticate")
@@ -288,7 +288,7 @@ mod tests {
             module
                 .manifest()
                 .ui_slots
-                .contains(&"preferences.slack_sync.section"),
+                .contains(&"preferences.collection.section"),
             "the Sign In row is declared in feature.toml"
         );
     }

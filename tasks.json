@@ -178,7 +178,7 @@
       "P2-06"
     ],
     "verification": "cargo test slack_sync && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P3-01",

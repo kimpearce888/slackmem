@@ -279,7 +279,8 @@ mod tests {
         let ledger = registry.collect_ui_slots(&ctx).await;
         let plan = ShellPlan::build(&ledger);
         assert_eq!(plan.preference_pages.len(), 4);
-        assert_eq!(plan.preference_pages[0].module_id, "llm_providers");
+        assert_eq!(plan.preference_pages[0].module_id, "collection");
+        assert_eq!(plan.preference_pages[1].module_id, "llm_providers");
 
         registry.stop_all().await;
         let _ = std::fs::remove_dir_all(&root);

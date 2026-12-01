@@ -7,7 +7,11 @@ parent = "settings"
 entry_struct = "SlackSyncTabModule"
 
 [lifecycle]
-build_enabled = true
+# Retired at P2-07: `collection` (PSD 4.3 Tab 2 owner / PSD 6.1) now
+# registers the real Slack Sync preferences tab. Kept dormant on disk so
+# the removal matrix still proves the settings tree compiles without
+# siblings (PSD 8.2).
+build_enabled = false
 runtime_enabled_by_default = true
 removable = true
 

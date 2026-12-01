@@ -920,11 +920,17 @@ mod tests {
             .collect();
         assert_eq!(
             titles,
-            vec!["AI Server", "Intelligence", "Slack Sync", "Storage & Privacy"],
+            vec!["Slack Sync", "AI Server", "Intelligence", "Storage & Privacy"],
             "llm_providers now owns the real AI Server tab"
         );
+        // P2-07: Tab 2's page key sorts first (root ID order); the hub's
+        // AI Server page is the SECOND entry and still owned here.
         assert_eq!(
-            plan.preference_pages[0].module_id, "llm_providers",
+            plan.preference_pages[0].module_id, "collection",
+            "Tab 2 owner is collection (PSD 4.3/6.1, P2-07)"
+        );
+        assert_eq!(
+            plan.preference_pages[1].module_id, "llm_providers",
             "Tab 1 owner is the hub, not the retired settings placeholder"
         );
 

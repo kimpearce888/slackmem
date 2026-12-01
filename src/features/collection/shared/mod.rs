@@ -10,6 +10,7 @@
 //! * [`rate_limiter`] — per-workspace Gentle/Normal token pacing with
 //!   429 `Retry-After` handling.
 
+pub mod cache_import;
 pub mod dto;
 pub mod normalizer;
 pub mod rate_limiter;

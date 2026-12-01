@@ -183,11 +183,11 @@ mod tests {
             ids,
             vec![
                 "settings.intelligence",
-                "settings.slack_sync",
                 "settings.storage_privacy",
             ],
             "codegen attaches build-enabled children in topological/ID order; \
-             settings.ai_server is dormant since P1-05 (llm_providers owns Tab 1)"
+             settings.ai_server (P1-05) and settings.slack_sync (P2-07) are \
+             dormant — their tabs are owned by llm_providers / collection"
         );
         assert!(
             !modules.iter().any(|m| m.manifest().id == "settings.ai_server"),
@@ -222,12 +222,16 @@ mod tests {
             .collect();
         assert_eq!(
             titles,
-            vec!["AI Server", "Intelligence", "Slack Sync", "Storage & Privacy"],
+            vec!["Slack Sync", "AI Server", "Intelligence", "Storage & Privacy"],
             "the full tree still shows four tabs, but Tab 1 is now owned by \
              llm_providers instead of the retired settings.ai_server placeholder"
         );
         assert_eq!(
-            plan.preference_pages[0].module_id, "llm_providers",
+            plan.preference_pages[0].module_id, "collection",
+            "Tab 2 owner is collection (PSD 4.3/6.1, P2-07)"
+        );
+        assert_eq!(
+            plan.preference_pages[1].module_id, "llm_providers",
             "Tab 1 owner is the llm_providers hub (PSD 4.3/6.3)"
         );
         // The hub contributes no nav pages, drawers or onboarding. The
