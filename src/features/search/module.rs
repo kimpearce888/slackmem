@@ -18,8 +18,8 @@ use crate::core::module_registry::{
 };
 
 use super::shared::retriever::{publish_retriever, HybridRetriever, ScorerHandle};
+use super::shared::{FusedHit, LexicalSearchHandle, RankedChunk, RerankerHandle};
 use super::shared::VectorSearchHandle;
-use super::shared::{FusedHit, LexicalSearchHandle};
 
 /// PSD 6.2 RRF constant.
 pub const RRF_K: f64 = 60.0;
@@ -88,6 +88,51 @@ impl SearchManager {
             .map_err(|err| {
                 SearchError::Pipeline(crate::core::module_registry::ModuleError::Init(err))
             })
+    }
+
+    /// Discover the attached reranker child (`search.reranker` capability
+    /// providers, PSD 4.1 downcast to the shared handle).
+    fn reranker_handle(&self) -> Option<RerankerHandle> {
+        for module in self.children.children() {
+            if !module.manifest().provides.contains(&"search.reranker") {
+                continue;
+            }
+            let Some(capability) = module.domain_capability() else {
+                continue;
+            };
+            let any: Arc<dyn std::any::Any + Send + Sync> = capability;
+            if let Ok(handle) = Arc::clone(&any).downcast::<RerankerHandle>() {
+                return Some((*handle).clone());
+            }
+        }
+        None
+    }
+
+    /// Full retrieval + re-ranking pipeline (PSD 6.2): parallel scorers →
+    /// RRF fusion → Qwen3 rerank (0.25 abstention, Memory Window top-K,
+    /// chronological re-sort). Without a reranker child the fused RRF
+    /// order IS the final order (graceful fallback).
+    pub async fn search_and_rank(
+        &self,
+        workspace_id: &str,
+        raw_query: &str,
+    ) -> Result<Vec<RankedChunk>, SearchError> {
+        let fused = self.retrieve(workspace_id, raw_query).await?;
+        match self.reranker_handle() {
+            Some(handle) => (handle.rerank)(workspace_id, raw_query, fused)
+                .await
+                .map_err(|err| {
+                    SearchError::Pipeline(crate::core::module_registry::ModuleError::Init(err))
+                }),
+            None => Ok(fused
+                .into_iter()
+                .map(|hit| RankedChunk {
+                    chunk_id: hit.hit.chunk_id,
+                    start_ts_ms: hit.hit.start_ts_ms,
+                    score: hit.rrf_score as f32,
+                })
+                .collect()),
+        }
     }
 }
 

@@ -46,6 +46,32 @@ pub struct VectorSearchHandle {
     >,
 }
 
+/// One re-ranked chunk (PSD 6.2, tasks.json `P4-01`) — the Memory
+/// Window's final payload, already chronologically ordered by the service.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RankedChunk {
+    pub chunk_id: i64,
+    pub start_ts_ms: i64,
+    /// Reranker relevance score (0.25 threshold enforced upstream).
+    pub score: f32,
+}
+
+/// Type-erased reranker handle (PSD 4.1, tasks.json `P4-01`) — the search
+/// manager downcasts it for `search_and_rank`; feature-level `shared/`
+/// keeps it removable (PSD 8.2).
+#[derive(Clone)]
+pub struct RerankerHandle {
+    pub rerank: Arc<
+        dyn Fn(
+                &str,
+                &str,
+                Vec<FusedHit>,
+            ) -> futures::future::BoxFuture<'static, Result<Vec<RankedChunk>, String>>
+            + Send
+            + Sync,
+    >,
+}
+
 /// Type-erased lexical scorer handle (PSD 4.1) — lives in the feature-level
 /// `shared/` so the manager survives subfeature removability (PSD 8.2).
 /// `(&workspace_id, &raw_query)` → best-first hits (rank = list position).

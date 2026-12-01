@@ -236,7 +236,7 @@
       "P3-04"
     ],
     "verification": "cargo test reranker && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P4-02",
