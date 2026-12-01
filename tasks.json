@@ -201,7 +201,7 @@
       "P3-01"
     ],
     "verification": "cargo test fts5_lexical && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P3-03",

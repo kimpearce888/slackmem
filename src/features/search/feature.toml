@@ -1,0 +1,19 @@
+[module]
+id = "search"
+name = "Search"
+version = "1.0.0"
+kind = "feature"
+entry_struct = "SearchManager"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = []
+optional = ["indexing"]
+
+[capabilities]
+provides = ["search.hybrid"]
+ui_slots = []

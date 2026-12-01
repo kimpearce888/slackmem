@@ -220,10 +220,10 @@ mod tests {
         // storage baseline was ALREADY applied during `init` (the host
         // opens with it); the collection schema is NEW here — this run
         // applies exactly the NEW schemas (P2-02 collection tables +
-        // P3-01 indexing chunks schema).
+        // P3-01 indexing chunks schema + P3-02 chunks_fts virtual table).
         let applied_first =
             run_database_migrations(&registry, &ctx).await.expect("migrations run");
-        assert_eq!(applied_first, 2, "collection + indexing tables apply once here");
+        assert_eq!(applied_first, 3, "collection + indexing + fts schemas apply once here");
 
         let applied_again =
             run_database_migrations(&registry, &ctx).await.expect("second run");
