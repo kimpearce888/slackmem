@@ -37,3 +37,4 @@
 *.swo
 *~
 .DS_Store
+.smoke-profile/
