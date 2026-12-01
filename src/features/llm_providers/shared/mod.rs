@@ -146,6 +146,11 @@ pub struct ChatRequest {
     pub temperature: Option<f64>,
     /// Max generated tokens override.
     pub max_tokens: Option<u32>,
+    /// Requested context budget (PSD memory window: small_8k / medium_16k /
+    /// large_32k). Providers snap it onto their supported ladder — Ollama
+    /// maps it to `options.num_ctx` (PSD 6.3.1) to prevent silent 4K
+    /// truncation.
+    pub context_window: Option<u32>,
     /// JSON schema for native structured output
     /// (`response_format: json_schema` / Ollama native `format`).
     pub json_schema: Option<serde_json::Value>,
@@ -195,7 +200,7 @@ pub trait LlmProvider: Send + Sync {
     /// a tokio channel keeps the dependency graph pure-tokio and lets the
     /// assistant feature bridge chunks onto the GTK thread with
     /// `glib::spawn_future_local` later.
-    fn stream_chat(
+    async fn stream_chat(
         &self,
         request: ChatRequest,
     ) -> Result<tokio::sync::mpsc::Receiver<Result<ChatStreamChunk, LlmError>>, LlmError>;
@@ -693,7 +698,7 @@ mod tests {
             }
         }
 
-        fn stream_chat(
+        async fn stream_chat(
             &self,
             _request: ChatRequest,
         ) -> Result<tokio::sync::mpsc::Receiver<Result<ChatStreamChunk, LlmError>>, LlmError> {
@@ -730,6 +735,7 @@ mod tests {
                 messages: vec![ChatMessage::new(ChatRole::User, "extract")],
                 temperature: None,
                 max_tokens: None,
+                context_window: None,
                 json_schema: None,
             },
             schema: serde_json::json!({"type": "object"}),

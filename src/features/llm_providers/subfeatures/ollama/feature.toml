@@ -1,0 +1,20 @@
+[module]
+id = "llm_providers.ollama"
+name = "Ollama Provider"
+version = "1.0.0"
+kind = "subfeature"
+parent = "llm_providers"
+entry_struct = "OllamaModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["llm_providers"]
+optional = []
+
+[capabilities]
+provides = ["llm_provider:ollama"]
+ui_slots = ["preferences.ai_server.preset"]

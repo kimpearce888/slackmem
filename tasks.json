@@ -61,7 +61,7 @@
       "P1-05"
     ],
     "verification": "cargo test ollama && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P1-07",

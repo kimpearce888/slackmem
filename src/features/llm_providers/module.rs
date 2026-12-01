@@ -121,7 +121,7 @@ impl LlmProvidersManager {
         request: ChatRequest,
     ) -> Result<tokio::sync::mpsc::Receiver<Result<ChatStreamChunk, LlmError>>, LlmError> {
         let provider = self.resolve_active_provider().await?;
-        provider.stream_chat(request)
+        provider.stream_chat(request).await
     }
 
     /// Build the AI Server preferences page (PSD 4.3 Tab 1 owner).
@@ -458,6 +458,7 @@ mod tests {
                 messages: vec![ChatMessage::new(ChatRole::User, "hi")],
                 temperature: None,
                 max_tokens: None,
+                context_window: None,
                 json_schema: None,
             },
             schema: serde_json::json!({"type": "object"}),
@@ -496,7 +497,7 @@ mod tests {
             }
         }
 
-        fn stream_chat(
+        async fn stream_chat(
             &self,
             _request: ChatRequest,
         ) -> Result<tokio::sync::mpsc::Receiver<Result<ChatStreamChunk, LlmError>>, LlmError>
@@ -599,6 +600,7 @@ mod tests {
                 messages: vec![ChatMessage::new(ChatRole::User, "extract")],
                 temperature: None,
                 max_tokens: None,
+                context_window: None,
                 json_schema: None,
             },
             schema: serde_json::json!({"type": "object"}),
