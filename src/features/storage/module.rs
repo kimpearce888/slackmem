@@ -6,7 +6,7 @@
 //! cross-module migrations through (PSD 4.1 capability hand-off), and
 //! future subfeatures (row-level TTL sweeps, retention policies) attach
 //! under this manager. It contributes no UI at P2-01 — the Storage &
-//! Privacy preferences tab belongs to `workspace_ux.storage_privacy`
+//! Privacy preferences tab belongs to `workspace_ux.privacy_ops`
 //! (PSD 4.3).
 
 use tracing::info;

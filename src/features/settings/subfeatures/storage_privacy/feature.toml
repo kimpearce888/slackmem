@@ -7,7 +7,7 @@ parent = "settings"
 entry_struct = "StoragePrivacyTabModule"
 
 [lifecycle]
-build_enabled = true
+build_enabled = false
 runtime_enabled_by_default = true
 removable = true
 

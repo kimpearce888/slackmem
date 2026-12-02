@@ -1,342 +1,342 @@
 [
-  {
-    "id": "P1-01",
-    "phase": 1,
-    "module": "core/application",
-    "description": "Initialize Cargo.toml with PSD-locked dependencies, src/main.rs entry point, core application bootstrap, XDG path resolver, config.toml serde schema, and oo7 Linux Secret Service wrapper with in-memory test mock.",
-    "depends_on": [],
-    "verification": "cargo test core:: && ./scripts/verify.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-02",
-    "phase": 1,
-    "module": "core/module_registry",
-    "description": "Implement recursive build.rs scanner for src/features/**/feature.toml generating OUT_DIR/generated_registry.rs, plus FeatureModule/FeatureManager traits, dependency validation, runtime enable/disable controls, and typed EventBus.",
-    "depends_on": [
-      "P1-01"
-    ],
-    "verification": "cargo test module_registry && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-03",
-    "phase": 1,
-    "module": "core/application/gui_shell",
-    "description": "Build Relm4 0.11.0 + GTK4 + Libadwaita main window shell using AdwNavigationSplitView, dynamic sidebar slots populated from registered features, AdwOverlaySplitView Thread Inspector drawer host, and bottom Sync/AI status card.",
-    "depends_on": [
-      "P1-02"
-    ],
-    "verification": "cargo check --all-targets && ./scripts/verify.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-04",
-    "phase": 1,
-    "module": "features/settings",
-    "description": "Create features/settings manager and AdwPreferencesDialog host with dynamic child tab registration for ai_server, slack_sync, intelligence, and storage_privacy subfeatures.",
-    "depends_on": [
-      "P1-03"
-    ],
-    "verification": "cargo test features::settings && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-05",
-    "phase": 1,
-    "module": "features/llm_providers",
-    "description": "Create features/llm_providers manager, LlmProvider trait, ModelDescriptor/ChatRequest/ChatStreamChunk DTOs, and shared SSE parser + JSON-schema structured output fallback helper.",
-    "depends_on": [
-      "P1-02"
-    ],
-    "verification": "cargo test features::llm_providers && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-06",
-    "phase": 1,
-    "module": "features/llm_providers/subfeatures/ollama",
-    "description": "Implement Ollama subfeature using native GET /api/tags, POST /api/show, and streaming POST /api/chat with explicit options.num_ctx and native format JSON Schema. Verify offline against fixtures/llm_servers/ollama_*.",
-    "depends_on": [
-      "P1-05"
-    ],
-    "verification": "cargo test ollama && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-07",
-    "phase": 1,
-    "module": "features/llm_providers/subfeatures/lm_studio",
-    "description": "Implement LM Studio subfeature using GET /api/v1/models (fallback /api/v0/models), optional POST /api/v1/models/load with context_length & flash_attention, streaming POST /v1/chat/completions, and optional oo7 Bearer auth. Verify against fixtures/llm_servers/lmstudio_*.",
-    "depends_on": [
-      "P1-05"
-    ],
-    "verification": "cargo test lm_studio && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-08",
-    "phase": 1,
-    "module": "features/llm_providers/subfeatures/unsloth_studio",
-    "description": "Implement Unsloth Studio subfeature with :8888 default (:8000 fallback probe), mandatory oo7 Bearer auth, GET /v1/models & GET /v1/props, streaming POST /v1/chat/completions, and unconditionally hardcoded enable_tools=false. Verify against fixtures/llm_servers/unsloth_*.",
-    "depends_on": [
-      "P1-05"
-    ],
-    "verification": "cargo test unsloth_studio && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P1-09",
-    "phase": 1,
-    "module": "features/llm_providers/subfeatures/custom_openai",
-    "description": "Implement custom_openai subfeature and wire features/settings/subfeatures/ai_server UI (preset dropdown, auto-filled URL, conditional API key field, Connect & Load Models button, latency badge, searchable model picker, Answer Style & Memory Window controls).",
-    "depends_on": [
-      "P1-04",
-      "P1-06",
-      "P1-07",
-      "P1-08"
-    ],
-    "verification": "cargo test ai_server && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P2-01",
-    "phase": 2,
-    "module": "features/storage/subfeatures/sqlite_store",
-    "description": "Implement features/storage manager and sqlite_store subfeature using rusqlite 0.42.0 (bundled-sqlcipher-vendored-openssl), oo7 32-byte key generation, WAL pragmas, full PSD DDL migrations, FTS5 table, and composite indexes.",
-    "depends_on": [
-      "P1-02"
-    ],
-    "verification": "cargo test sqlite_store && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P2-02",
-    "phase": 2,
-    "module": "features/collection",
-    "description": "Implement features/collection manager and shared services: canonical Slack DTOs, idempotent message/reaction/user/channel repository writers, mention/channel/block-kit text normalizer, and Gentle/Normal token-bucket rate limiter with jitter & Retry-After backoff.",
-    "depends_on": [
-      "P2-01"
-    ],
-    "verification": "cargo test features::collection && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P2-03",
-    "phase": 2,
-    "module": "features/collection/subfeatures/desktop_cache",
-    "description": "Implement read-only Slack Desktop local cache importer scanning ~/.config/Slack, ~/.var/app/com.slack.Slack/config/Slack, and ~/snap/slack/current/.config/Slack to populate workspaces, channels, users, and recent messages offline.",
-    "depends_on": [
-      "P2-02"
-    ],
-    "verification": "cargo test desktop_cache && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P2-04",
-    "phase": 2,
-    "module": "features/collection/subfeatures/cdp_auth",
-    "description": "Implement one-shot chromiumoxide 0.9.1 auth bootstrap launching isolated /tmp 0700 Chromium profile, detecting xoxc- localStorage token + xoxd- cookie, validating via /api/auth.test, persisting to oo7, and immediately killing Chromium + wiping profile.",
-    "depends_on": [
-      "P2-02"
-    ],
-    "verification": "cargo test cdp_auth && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P2-05",
-    "phase": 2,
-    "module": "features/collection/subfeatures/http_backfill",
-    "description": "Implement paced reqwest historical backfill for conversations.list, users.list, conversations.history, and conversations.replies with per-page sync_state checkpointing and thread_sync_queue discovery. Verify against fixtures/slack/*.json.",
-    "depends_on": [
-      "P2-02"
-    ],
-    "verification": "cargo test http_backfill && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P2-06",
-    "phase": 2,
-    "module": "features/collection/subfeatures/websocket_live",
-    "description": "Implement persistent tokio-tungstenite WebSocket listener ingesting live messages, message_changed edits, message_deleted tombstones, reaction_added/removed events, and session revocation detection with ashpd notification. Verify against fixtures/slack/websocket_events.ndjson.",
-    "depends_on": [
-      "P2-02"
-    ],
-    "verification": "cargo test websocket_live && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P2-07",
-    "phase": 2,
-    "module": "features/settings/subfeatures/slack_sync",
-    "description": "Implement Slack Sync settings tab UI (workspace status card, Sign In / Re-Authenticate button, Import Local Slack Cache trigger, searchable channel ON/OFF toggles with Mute Bot Channels bulk action, Gentle/Normal/Paused speed selector).",
-    "depends_on": [
-      "P1-04",
-      "P2-03",
-      "P2-04",
-      "P2-05",
-      "P2-06"
-    ],
-    "verification": "cargo test slack_sync && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P3-01",
-    "phase": 3,
-    "module": "features/indexing/subfeatures/chunker",
-    "description": "Implement features/indexing manager and chunker subfeature: thread-atomic chunks (<=1800 tokens, 250-token overlap with pinned parent message), 15-minute silence window channel chunks (<=1500 tokens), standardized metadata headers, SHA-256 content_hash, and edit/delete invalidation.",
-    "depends_on": [
-      "P2-01",
-      "P2-02"
-    ],
-    "verification": "cargo test chunker && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P3-02",
-    "phase": 3,
-    "module": "features/search/subfeatures/fts5_lexical",
-    "description": "Implement features/search manager and fts5_lexical subfeature: SQLite FTS5 porter unicode61 sync triggers and BM25 search with structured pre-filtering (#channel, @user, from/to dates).",
-    "depends_on": [
-      "P3-01"
-    ],
-    "verification": "cargo test fts5_lexical && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P3-03",
-    "phase": 3,
-    "module": "features/search/subfeatures/vector_usearch",
-    "description": "Implement vector_usearch subfeature: in-process fastembed 7.8.0 Qwen3TextEmbedding (512-dim MRL) batched background embedder + memory-mapped usearch HNSW (f16, cosine, M=16, ef_construction=128) with crash-safe vector_indexed_at commit.",
-    "depends_on": [
-      "P3-01"
-    ],
-    "verification": "cargo test vector_usearch && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P3-04",
-    "phase": 3,
-    "module": "features/search/subfeatures/hybrid_rrf",
-    "description": "Implement parallel FTS5 + USearch Reciprocal Rank Fusion (1/(60+rank)) merger, native GTK4 Search View with filter pills and snippet highlighting, and interactive Thread Inspector Drawer with slack:// deep links.",
-    "depends_on": [
-      "P1-03",
-      "P3-02",
-      "P3-03"
-    ],
-    "verification": "cargo test hybrid_rrf && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P4-01",
-    "phase": 4,
-    "module": "features/search/subfeatures/reranker",
-    "description": "Implement in-process fastembed 7.8.0 Qwen3Reranker scoring top-40 RRF candidates down to top-K fitting Memory Window budget, enforcing hard 0.25 abstention threshold, and re-sorting final chunks chronologically (start_ts ASC).",
-    "depends_on": [
-      "P3-04"
-    ],
-    "verification": "cargo test reranker && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P4-02",
-    "phase": 4,
-    "module": "features/qa/subfeatures/citation_verifier",
-    "description": "Implement features/qa manager and citation_verifier subfeature: deterministic [Mx] message tagging inside <slack_transcript> prompt framing, mode templates (Ask, Decisions, Timeline, Summary), and streaming/post-generation [Mx] verification stripping/flagging invalid tags.",
-    "depends_on": [
-      "P1-05",
-      "P4-01"
-    ],
-    "verification": "cargo test citation_verifier && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P4-03",
-    "phase": 4,
-    "module": "features/qa/subfeatures/ask_view",
-    "description": "Implement native GTK4 Ask View with scope filter chips, mode selector, streaming Markdown response rendering, clickable [Mx] citation pills opening Thread Inspector Drawer to the exact message, and graceful offline-LLM banner.",
-    "depends_on": [
-      "P1-03",
-      "P1-09",
-      "P4-02"
-    ],
-    "verification": "cargo test ask_view && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P5-01",
-    "phase": 5,
-    "module": "features/intelligence/subfeatures/power_idle_gate",
-    "description": "Implement features/intelligence manager and power_idle_gate subfeature: zbus org.freedesktop.UPower battery monitor, Wayland/D-Bus idle detection, concurrency=1 lock with immediate interactive Q&A preemption, and zero-LLM settled-thread filter (>=2h idle, >=2 humans, >=40 words or explicit markers).",
-    "depends_on": [
-      "P3-01",
-      "P4-02"
-    ],
-    "verification": "cargo test power_idle_gate && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P5-02",
-    "phase": 5,
-    "module": "features/intelligence/subfeatures/extractor",
-    "description": "Implement structured JSON knowledge extraction worker for decision, action_item, risk, and open_question with >=0.75 confidence floor, strict evidence_message_ids provenance check, and bitemporal superseding (cosine > 0.80). Verify against fixtures/llm_servers/structured_extraction_response.json.",
-    "depends_on": [
-      "P1-05",
-      "P3-03",
-      "P5-01"
-    ],
-    "verification": "cargo test extractor && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P5-03",
-    "phase": 5,
-    "module": "features/intelligence/subfeatures/knowledge_inbox",
-    "description": "Implement Knowledge Inbox GTK4 view (filterable Decisions, Action Items, Risks, Open Questions cards, Assigned to Me filter, resolve/dismiss actions, evidence quote drawer) and features/settings/subfeatures/intelligence tab.",
-    "depends_on": [
-      "P1-04",
-      "P5-02"
-    ],
-    "verification": "cargo test knowledge_inbox && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P5-04",
-    "phase": 5,
-    "module": "features/intelligence/subfeatures/timelines",
-    "description": "Implement topic clustering persisted in topics/topic_links tables and native GTK4 Timelines view displaying chronological project milestones and superseded decisions with citations.",
-    "depends_on": [
-      "P5-02",
-      "P5-03"
-    ],
-    "verification": "cargo test timelines && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": true
-  },
-  {
-    "id": "P6-01",
-    "phase": 6,
-    "module": "features/storage/subfeatures/privacy_ops",
-    "description": "Implement storage_privacy settings tab and privacy_ops subfeature: live disk usage breakdown, ashpd XDG Background portal autostart toggle, atomic encrypted backup/export, search index rebuild, and double-confirmed full data wipe + keyring purge.",
-    "depends_on": [
-      "P1-04",
-      "P2-01",
-      "P3-03"
-    ],
-    "verification": "cargo test privacy_ops && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
-  },
-  {
-    "id": "P6-02",
-    "phase": 6,
-    "module": "packaging/linux",
-    "description": "Create native Linux packaging manifests (.deb via cargo-deb, .rpm spec, Arch PKGBUILD, AppImage build script, .desktop entry + SVG icon) and execute full recursive removal matrix + release-mode verification.",
-    "depends_on": [
-      "P2-07",
-      "P4-03",
-      "P5-04",
-      "P6-01"
-    ],
-    "verification": "./scripts/verify.sh && ./scripts/verify_removal.sh --all && cargo build --release",
-    "passes": false
-  }
+ {
+  "id": "P1-01",
+  "phase": 1,
+  "module": "core/application",
+  "description": "Initialize Cargo.toml with PSD-locked dependencies, src/main.rs entry point, core application bootstrap, XDG path resolver, config.toml serde schema, and oo7 Linux Secret Service wrapper with in-memory test mock.",
+  "depends_on": [],
+  "verification": "cargo test core:: && ./scripts/verify.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-02",
+  "phase": 1,
+  "module": "core/module_registry",
+  "description": "Implement recursive build.rs scanner for src/features/**/feature.toml generating OUT_DIR/generated_registry.rs, plus FeatureModule/FeatureManager traits, dependency validation, runtime enable/disable controls, and typed EventBus.",
+  "depends_on": [
+   "P1-01"
+  ],
+  "verification": "cargo test module_registry && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-03",
+  "phase": 1,
+  "module": "core/application/gui_shell",
+  "description": "Build Relm4 0.11.0 + GTK4 + Libadwaita main window shell using AdwNavigationSplitView, dynamic sidebar slots populated from registered features, AdwOverlaySplitView Thread Inspector drawer host, and bottom Sync/AI status card.",
+  "depends_on": [
+   "P1-02"
+  ],
+  "verification": "cargo check --all-targets && ./scripts/verify.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-04",
+  "phase": 1,
+  "module": "features/settings",
+  "description": "Create features/settings manager and AdwPreferencesDialog host with dynamic child tab registration for ai_server, slack_sync, intelligence, and storage_privacy subfeatures.",
+  "depends_on": [
+   "P1-03"
+  ],
+  "verification": "cargo test features::settings && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-05",
+  "phase": 1,
+  "module": "features/llm_providers",
+  "description": "Create features/llm_providers manager, LlmProvider trait, ModelDescriptor/ChatRequest/ChatStreamChunk DTOs, and shared SSE parser + JSON-schema structured output fallback helper.",
+  "depends_on": [
+   "P1-02"
+  ],
+  "verification": "cargo test features::llm_providers && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-06",
+  "phase": 1,
+  "module": "features/llm_providers/subfeatures/ollama",
+  "description": "Implement Ollama subfeature using native GET /api/tags, POST /api/show, and streaming POST /api/chat with explicit options.num_ctx and native format JSON Schema. Verify offline against fixtures/llm_servers/ollama_*.",
+  "depends_on": [
+   "P1-05"
+  ],
+  "verification": "cargo test ollama && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-07",
+  "phase": 1,
+  "module": "features/llm_providers/subfeatures/lm_studio",
+  "description": "Implement LM Studio subfeature using GET /api/v1/models (fallback /api/v0/models), optional POST /api/v1/models/load with context_length & flash_attention, streaming POST /v1/chat/completions, and optional oo7 Bearer auth. Verify against fixtures/llm_servers/lmstudio_*.",
+  "depends_on": [
+   "P1-05"
+  ],
+  "verification": "cargo test lm_studio && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-08",
+  "phase": 1,
+  "module": "features/llm_providers/subfeatures/unsloth_studio",
+  "description": "Implement Unsloth Studio subfeature with :8888 default (:8000 fallback probe), mandatory oo7 Bearer auth, GET /v1/models & GET /v1/props, streaming POST /v1/chat/completions, and unconditionally hardcoded enable_tools=false. Verify against fixtures/llm_servers/unsloth_*.",
+  "depends_on": [
+   "P1-05"
+  ],
+  "verification": "cargo test unsloth_studio && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P1-09",
+  "phase": 1,
+  "module": "features/llm_providers/subfeatures/custom_openai",
+  "description": "Implement custom_openai subfeature and wire features/settings/subfeatures/ai_server UI (preset dropdown, auto-filled URL, conditional API key field, Connect & Load Models button, latency badge, searchable model picker, Answer Style & Memory Window controls).",
+  "depends_on": [
+   "P1-04",
+   "P1-06",
+   "P1-07",
+   "P1-08"
+  ],
+  "verification": "cargo test ai_server && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P2-01",
+  "phase": 2,
+  "module": "features/storage/subfeatures/sqlite_store",
+  "description": "Implement features/storage manager and sqlite_store subfeature using rusqlite 0.42.0 (bundled-sqlcipher-vendored-openssl), oo7 32-byte key generation, WAL pragmas, full PSD DDL migrations, FTS5 table, and composite indexes.",
+  "depends_on": [
+   "P1-02"
+  ],
+  "verification": "cargo test sqlite_store && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P2-02",
+  "phase": 2,
+  "module": "features/collection",
+  "description": "Implement features/collection manager and shared services: canonical Slack DTOs, idempotent message/reaction/user/channel repository writers, mention/channel/block-kit text normalizer, and Gentle/Normal token-bucket rate limiter with jitter & Retry-After backoff.",
+  "depends_on": [
+   "P2-01"
+  ],
+  "verification": "cargo test features::collection && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P2-03",
+  "phase": 2,
+  "module": "features/collection/subfeatures/desktop_cache",
+  "description": "Implement read-only Slack Desktop local cache importer scanning ~/.config/Slack, ~/.var/app/com.slack.Slack/config/Slack, and ~/snap/slack/current/.config/Slack to populate workspaces, channels, users, and recent messages offline.",
+  "depends_on": [
+   "P2-02"
+  ],
+  "verification": "cargo test desktop_cache && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P2-04",
+  "phase": 2,
+  "module": "features/collection/subfeatures/cdp_auth",
+  "description": "Implement one-shot chromiumoxide 0.9.1 auth bootstrap launching isolated /tmp 0700 Chromium profile, detecting xoxc- localStorage token + xoxd- cookie, validating via /api/auth.test, persisting to oo7, and immediately killing Chromium + wiping profile.",
+  "depends_on": [
+   "P2-02"
+  ],
+  "verification": "cargo test cdp_auth && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P2-05",
+  "phase": 2,
+  "module": "features/collection/subfeatures/http_backfill",
+  "description": "Implement paced reqwest historical backfill for conversations.list, users.list, conversations.history, and conversations.replies with per-page sync_state checkpointing and thread_sync_queue discovery. Verify against fixtures/slack/*.json.",
+  "depends_on": [
+   "P2-02"
+  ],
+  "verification": "cargo test http_backfill && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P2-06",
+  "phase": 2,
+  "module": "features/collection/subfeatures/websocket_live",
+  "description": "Implement persistent tokio-tungstenite WebSocket listener ingesting live messages, message_changed edits, message_deleted tombstones, reaction_added/removed events, and session revocation detection with ashpd notification. Verify against fixtures/slack/websocket_events.ndjson.",
+  "depends_on": [
+   "P2-02"
+  ],
+  "verification": "cargo test websocket_live && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P2-07",
+  "phase": 2,
+  "module": "features/settings/subfeatures/slack_sync",
+  "description": "Implement Slack Sync settings tab UI (workspace status card, Sign In / Re-Authenticate button, Import Local Slack Cache trigger, searchable channel ON/OFF toggles with Mute Bot Channels bulk action, Gentle/Normal/Paused speed selector).",
+  "depends_on": [
+   "P1-04",
+   "P2-03",
+   "P2-04",
+   "P2-05",
+   "P2-06"
+  ],
+  "verification": "cargo test slack_sync && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P3-01",
+  "phase": 3,
+  "module": "features/indexing/subfeatures/chunker",
+  "description": "Implement features/indexing manager and chunker subfeature: thread-atomic chunks (<=1800 tokens, 250-token overlap with pinned parent message), 15-minute silence window channel chunks (<=1500 tokens), standardized metadata headers, SHA-256 content_hash, and edit/delete invalidation.",
+  "depends_on": [
+   "P2-01",
+   "P2-02"
+  ],
+  "verification": "cargo test chunker && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P3-02",
+  "phase": 3,
+  "module": "features/search/subfeatures/fts5_lexical",
+  "description": "Implement features/search manager and fts5_lexical subfeature: SQLite FTS5 porter unicode61 sync triggers and BM25 search with structured pre-filtering (#channel, @user, from/to dates).",
+  "depends_on": [
+   "P3-01"
+  ],
+  "verification": "cargo test fts5_lexical && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P3-03",
+  "phase": 3,
+  "module": "features/search/subfeatures/vector_usearch",
+  "description": "Implement vector_usearch subfeature: in-process fastembed 7.8.0 Qwen3TextEmbedding (512-dim MRL) batched background embedder + memory-mapped usearch HNSW (f16, cosine, M=16, ef_construction=128) with crash-safe vector_indexed_at commit.",
+  "depends_on": [
+   "P3-01"
+  ],
+  "verification": "cargo test vector_usearch && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P3-04",
+  "phase": 3,
+  "module": "features/search/subfeatures/hybrid_rrf",
+  "description": "Implement parallel FTS5 + USearch Reciprocal Rank Fusion (1/(60+rank)) merger, native GTK4 Search View with filter pills and snippet highlighting, and interactive Thread Inspector Drawer with slack:// deep links.",
+  "depends_on": [
+   "P1-03",
+   "P3-02",
+   "P3-03"
+  ],
+  "verification": "cargo test hybrid_rrf && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P4-01",
+  "phase": 4,
+  "module": "features/search/subfeatures/reranker",
+  "description": "Implement in-process fastembed 7.8.0 Qwen3Reranker scoring top-40 RRF candidates down to top-K fitting Memory Window budget, enforcing hard 0.25 abstention threshold, and re-sorting final chunks chronologically (start_ts ASC).",
+  "depends_on": [
+   "P3-04"
+  ],
+  "verification": "cargo test reranker && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P4-02",
+  "phase": 4,
+  "module": "features/qa/subfeatures/citation_verifier",
+  "description": "Implement features/qa manager and citation_verifier subfeature: deterministic [Mx] message tagging inside <slack_transcript> prompt framing, mode templates (Ask, Decisions, Timeline, Summary), and streaming/post-generation [Mx] verification stripping/flagging invalid tags.",
+  "depends_on": [
+   "P1-05",
+   "P4-01"
+  ],
+  "verification": "cargo test citation_verifier && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P4-03",
+  "phase": 4,
+  "module": "features/qa/subfeatures/ask_view",
+  "description": "Implement native GTK4 Ask View with scope filter chips, mode selector, streaming Markdown response rendering, clickable [Mx] citation pills opening Thread Inspector Drawer to the exact message, and graceful offline-LLM banner.",
+  "depends_on": [
+   "P1-03",
+   "P1-09",
+   "P4-02"
+  ],
+  "verification": "cargo test ask_view && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P5-01",
+  "phase": 5,
+  "module": "features/intelligence/subfeatures/power_idle_gate",
+  "description": "Implement features/intelligence manager and power_idle_gate subfeature: zbus org.freedesktop.UPower battery monitor, Wayland/D-Bus idle detection, concurrency=1 lock with immediate interactive Q&A preemption, and zero-LLM settled-thread filter (>=2h idle, >=2 humans, >=40 words or explicit markers).",
+  "depends_on": [
+   "P3-01",
+   "P4-02"
+  ],
+  "verification": "cargo test power_idle_gate && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P5-02",
+  "phase": 5,
+  "module": "features/intelligence/subfeatures/extractor",
+  "description": "Implement structured JSON knowledge extraction worker for decision, action_item, risk, and open_question with >=0.75 confidence floor, strict evidence_message_ids provenance check, and bitemporal superseding (cosine > 0.80). Verify against fixtures/llm_servers/structured_extraction_response.json.",
+  "depends_on": [
+   "P1-05",
+   "P3-03",
+   "P5-01"
+  ],
+  "verification": "cargo test extractor && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P5-03",
+  "phase": 5,
+  "module": "features/intelligence/subfeatures/knowledge_inbox",
+  "description": "Implement Knowledge Inbox GTK4 view (filterable Decisions, Action Items, Risks, Open Questions cards, Assigned to Me filter, resolve/dismiss actions, evidence quote drawer) and features/settings/subfeatures/intelligence tab.",
+  "depends_on": [
+   "P1-04",
+   "P5-02"
+  ],
+  "verification": "cargo test knowledge_inbox && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P5-04",
+  "phase": 5,
+  "module": "features/intelligence/subfeatures/timelines",
+  "description": "Implement topic clustering persisted in topics/topic_links tables and native GTK4 Timelines view displaying chronological project milestones and superseded decisions with citations.",
+  "depends_on": [
+   "P5-02",
+   "P5-03"
+  ],
+  "verification": "cargo test timelines && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P6-01",
+  "phase": 6,
+  "module": "features/workspace_ux/subfeatures/privacy_ops",
+  "description": "Implement storage_privacy settings tab and privacy_ops subfeature: live disk usage breakdown, ashpd XDG Background portal autostart toggle, atomic encrypted backup/export, search index rebuild, and double-confirmed full data wipe + keyring purge.",
+  "depends_on": [
+   "P1-04",
+   "P2-01",
+   "P3-03"
+  ],
+  "verification": "cargo test privacy_ops && ./scripts/verify.sh && ./scripts/verify_removal.sh",
+  "passes": true
+ },
+ {
+  "id": "P6-02",
+  "phase": 6,
+  "module": "packaging/linux",
+  "description": "Create native Linux packaging manifests (.deb via cargo-deb, .rpm spec, Arch PKGBUILD, AppImage build script, .desktop entry + SVG icon) and execute full recursive removal matrix + release-mode verification.",
+  "depends_on": [
+   "P2-07",
+   "P4-03",
+   "P5-04",
+   "P6-01"
+  ],
+  "verification": "./scripts/verify.sh && ./scripts/verify_removal.sh --all && cargo build --release",
+  "passes": false
+ }
 ]

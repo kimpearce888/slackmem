@@ -183,11 +183,12 @@ mod tests {
             ids,
             vec![
                 "settings.intelligence",
-                "settings.storage_privacy",
             ],
             "codegen attaches build-enabled children in topological/ID order; \
-             settings.ai_server (P1-05) and settings.slack_sync (P2-07) are \
-             dormant — their tabs are owned by llm_providers / collection"
+             settings.ai_server (P1-05), settings.slack_sync (P2-07) and \
+             settings.storage_privacy (P6-01 → workspace_ux.privacy_ops) are \
+             dormant — their tabs are owned by llm_providers / collection / \
+             workspace_ux"
         );
         assert!(
             !modules.iter().any(|m| m.manifest().id == "settings.ai_server"),
@@ -223,8 +224,9 @@ mod tests {
         assert_eq!(
             titles,
             vec!["Slack Sync", "AI Server", "Intelligence", "Storage & Privacy"],
-            "the full tree still shows four tabs, but Tab 1 is now owned by \
-             llm_providers instead of the retired settings.ai_server placeholder"
+            "the full tree still shows four tabs; Tab 1 is owned by \
+             llm_providers (P2-07) and Tab 4 by workspace_ux.privacy_ops \
+             (P6-01) instead of the retired placeholders"
         );
         assert_eq!(
             plan.preference_pages[0].module_id, "collection",

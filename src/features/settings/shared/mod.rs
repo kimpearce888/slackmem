@@ -7,7 +7,7 @@
 //!
 //! Ownership note (PSD 4.3): the *real* preferences tabs belong to their
 //! domain features (`llm_providers` → Tab 1, `collection` → Tab 2,
-//! `intelligence` → Tab 3, `workspace_ux.storage_privacy` → Tab 4). These
+//! `intelligence` → Tab 3, `workspace_ux.privacy_ops` → Tab 4). These
 //! placeholder tabs keep the settings dialog functional until each owner
 //! lands; the owner task retires its counterpart by flipping
 //! `lifecycle.build_enabled = false` in the subfeature's `feature.toml`

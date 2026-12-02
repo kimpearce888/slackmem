@@ -1,0 +1,20 @@
+[module]
+id = "workspace_ux.privacy_ops"
+name = "Privacy Operations"
+version = "1.0.0"
+kind = "subfeature"
+parent = "workspace_ux"
+entry_struct = "PrivacyOpsModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["workspace_ux"]
+optional = []
+
+[capabilities]
+provides = ["workspace_ux.privacy_ops", "settings.tab:storage_privacy"]
+ui_slots = ["preferences.page"]
