@@ -51,12 +51,20 @@ python3 "$MOCKS/mock_servers.py" $MOCK_FLAGS >/tmp/mocks.log 2>&1 &
 sleep 1.5
 
 # 4. The app (INSTALLED binary by default; QA_APP_BIN overrides).
+#    Xvfb has no GLX, so GTK4's default GL/NGL renderer never presents to
+#    the framebuffer: screenshots come out 100% black. Force the cairo
+#    renderer so the scene is rasterized in software.
+export GSK_RENDERER=cairo
+export GDK_BACKEND=x11
 APP_BIN=${QA_APP_BIN:-/tmp/qa_stage/usr/bin/slackmem}
 "$APP_BIN" >"$SANDBOX/app.log" 2>&1 &
 APP_PID=$!
 
-# Wait for the main window, then pin it to a known geometry.
-for _ in $(seq 1 50); do
+# Wait for the main window, then pin it to a known geometry. The GUI
+# shell only launches AFTER core services are ready (~25-35s under the
+# mock stack), so the gate must outlast service init, or every early
+# screenshot is a bare black Xvfb root.
+for _ in $(seq 1 150); do
   xdotool search --onlyvisible --name "^SlackMem" >/dev/null 2>&1 && break
   sleep 0.5
 done
