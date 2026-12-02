@@ -10,7 +10,7 @@ SHOT=$SHOTS/01_first_launch.png
   && qa_results.sh add "01.status-card" pass "sidebar Status card visible" \
   || qa_results.sh add "01.status-card" fail "no Status card"
 
-PAGES=$("$SYS_PY" "$PYDRIVE" dumpframe | grep -cE "^(push button|page tab)\|(Inbox|Timelines|Ask|Search)$")
+PAGES=$("$SYS_PY" "$PYDRIVE" dumpframe | grep -cE "^(list item|push button|page tab)\|(Inbox|Timelines|Ask|Search)$")
 if [[ $PAGES -ge 4 ]]; then
   qa_results.sh add "01.nav-pages" pass "Inbox/Timelines/Ask/Search in nav ($PAGES)"
 else

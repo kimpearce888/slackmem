@@ -2,24 +2,24 @@
 # QA scenario 05 — Answer Style / Memory Window toggles + persistence
 # across a Preferences close/reopen cycle.
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
-D="$SYS_PY $PYDRIVE"
+D=("$SYS_PY" "$PYDRIVE")
 
-"$D" clickat 1096 47; sleep 2
-"$D" click "AI Server"; sleep 1.5
-"$D" combo "Answer Style" "Balanced"; sleep 1
-"$D" combo "Memory Window" "large_32K"; sleep 1
-"$D" text "Request timeout (s)" \
+"${D[@]}" click "Preferences"; sleep 2
+"${D[@]}" click "AI Server"; sleep 1.5
+"${D[@]}" combo "Answer Style" "Balanced"; sleep 1
+"${D[@]}" combo "Memory Window" "large_32K"; sleep 1
+"${D[@]}" text "Request timeout (s)" \
   && qa_results.sh add "05.advanced-rows" pass "timeout/advanced rows present" \
   || qa_results.sh add "05.advanced-rows" fail "advanced rows missing"
 
 # Close + reopen Preferences, then verify the persisted choices.
-"$D" key Escape; sleep 2
-"$D" clickat 1096 47; sleep 2
-"$D" click "AI Server"; sleep 1.5
-"$D" text "Balanced" \
+"${D[@]}" key Escape; sleep 2
+"${D[@]}" click "Preferences"; sleep 2
+"${D[@]}" click "AI Server"; sleep 1.5
+"${D[@]}" text "Balanced" \
   && qa_results.sh add "05.style-persist" pass "Answer Style persisted" \
   || qa_results.sh add "05.style-persist" fail "Answer Style not persisted"
-"$D" text "large_32K" \
+"${D[@]}" text "large_32K" \
   && qa_results.sh add "05.window-persist" pass "Memory Window persisted" \
   || qa_results.sh add "05.window-persist" fail "Memory Window not persisted"
 

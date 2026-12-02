@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # QA scenario 04 — AI Server → Unsloth Studio (Bearer + enable_tools:false).
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
-D="$SYS_PY $PYDRIVE"
+D=("$SYS_PY" "$PYDRIVE")
 
-"$D" clickat 1096 47; sleep 2
-"$D" click "AI Server"; sleep 1.5
-"$D" combo "Server App" "Unsloth Studio"; sleep 1
+"${D[@]}" click "Preferences"; sleep 2
+"${D[@]}" click "AI Server"; sleep 1.5
+"${D[@]}" combo "Server App" "Unsloth Studio"; sleep 1
 
 # The API key row must be REQUIRED for this preset.
-"$D" text "Required" \
+"${D[@]}" text "Required" \
   && qa_results.sh add "04.apikey-required" pass "API Key marked required" \
   || qa_results.sh add "04.apikey-required" fail "API Key row not required"
-"$D" settext "API Key" "sk-unsloth-test"; sleep 0.5
-"$D" settext "Server URL" "http://127.0.0.1:18085"; sleep 0.5
-"$D" click "Connect"; sleep 6
+"${D[@]}" settext "API Key" "sk-unsloth-test"; sleep 0.5
+"${D[@]}" settext "Server URL" "http://127.0.0.1:18085"; sleep 0.5
+"${D[@]}" click "Connect"; sleep 6
 
-"$D" text "models ·" \
+"${D[@]}" text "models ·" \
   && qa_results.sh add "04.unsloth-connect" pass "connected + models loaded" \
   || qa_results.sh add "04.unsloth-connect" fail "unsloth connect failed"
 [[ "$(python3 -c "

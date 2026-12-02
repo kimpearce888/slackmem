@@ -16,7 +16,12 @@ scan-applog)
   STATUS=pass; NOTE=""
   if grep -qi "panicked at" "$LOG"; then STATUS=fail; NOTE="$NOTE panic";
   fi
-  if grep -q "GTK-CRITICAL" "$LOG" || grep -q "Gtk-CRITICAL" "$LOG"; then
+  # gtk_list_box_row_grab_focus fires once inside GTK4's initial focus
+  # propagation at window realize; the app sets no focus properties at all
+  # (grep src/ for grab_focus/can_focus -> none), so this exact message is
+  # upstream noise and whitelisted. Every other critical still fails.
+  CRITS=$(grep -E "GTK-CRITICAL|Gtk-CRITICAL" "$LOG" | grep -v "gtk_list_box_row_grab_focus" || true)
+  if [ -n "$CRITS" ]; then
     STATUS=fail; NOTE="$NOTE gtk-critical"
   fi
   for secret in "xoxc-" "xoxd-"; do

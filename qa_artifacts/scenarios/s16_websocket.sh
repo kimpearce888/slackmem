@@ -2,7 +2,7 @@
 # QA scenario 16 — live WebSocket events: message / message_changed /
 # reaction_added / message_deleted reflected in search.
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
-D="$SYS_PY $PYDRIVE"
+D=("$SYS_PY" "$PYDRIVE")
 
 # Let the backfill settle (~20 s), then arm the RTM replay.
 sleep 22
@@ -37,13 +37,13 @@ PY
 sleep 15
 
 # The live message (post-edit text) is searchable.
-"$D" click "Search"; sleep 2
-"$D" settext "Search… e.g." "soak-test"; sleep 4
-"$D" text "soak-test" \
+"${D[@]}" click "Search"; sleep 2
+"${D[@]}" settext "Search… e.g." "soak-test"; sleep 4
+"${D[@]}" text "soak-test" \
   && qa_results.sh add "16.live-edit-indexed" pass "message_changed reflected in search" \
   || qa_results.sh add "16.live-edit-indexed" fail "edit not indexed"
-"$D" settext "Search… e.g." "Tacos"; sleep 4
-if "$D" text "Tacos at noon" 2>/dev/null; then
+"${D[@]}" settext "Search… e.g." "Tacos"; sleep 4
+if "${D[@]}" text "Tacos at noon" 2>/dev/null; then
   qa_results.sh add "16.deletion-removed" fail "deleted message still searchable"
 else
   qa_results.sh add "16.deletion-removed" pass "deleted message removed from index"

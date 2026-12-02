@@ -2,26 +2,26 @@
 # QA scenario 07 — Intelligence tab: extraction kind switches, chatter
 # filter, battery/idle toggles, wait-after-reply spin.
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
-D="$SYS_PY $PYDRIVE"
+D=("$SYS_PY" "$PYDRIVE")
 
-"$D" clickat 1096 47; sleep 2
-"$D" click "Intelligence"; sleep 1.5
+"${D[@]}" click "Preferences"; sleep 2
+"${D[@]}" click "Intelligence"; sleep 1.5
 
-"$D" text "Knowledge extraction" \
+"${D[@]}" text "Knowledge extraction" \
   && qa_results.sh add "07.tab-live" pass "Intelligence page renders (real Adw page)" \
   || qa_results.sh add "07.tab-live" fail "fallback page shown"
 
-"$D" switch "Decisions" on; sleep 0.5
-"$D" switch "Action Items" on; sleep 0.5
-"$D" switch "Risks" off; sleep 0.5
-"$D" switch "Open Questions" on; sleep 0.5
-"$D" switch "Casual-chatter filter" on; sleep 0.5
-"$D" switch "Scan on battery" on; sleep 0.5
-"$D" switch "Idle gate" on; sleep 0.5
+"${D[@]}" switch "Decisions" on; sleep 0.5
+"${D[@]}" switch "Action Items" on; sleep 0.5
+"${D[@]}" switch "Risks" off; sleep 0.5
+"${D[@]}" switch "Open Questions" on; sleep 0.5
+"${D[@]}" switch "Casual-chatter filter" on; sleep 0.5
+"${D[@]}" switch "Scan on battery" on; sleep 0.5
+"${D[@]}" switch "Idle gate" on; sleep 0.5
 
 # Spin: raise wait-after-reply then back to 30.
-"$D" spin "Wait after reply" 45; sleep 0.5
-"$D" spin "Wait after reply" 30; sleep 0.5
+"${D[@]}" spin "Wait after reply" 45; sleep 0.5
+"${D[@]}" spin "Wait after reply" 30; sleep 0.5
 
 # Persistence: the knobs land in config.toml under settings.intelligence.
 sleep 2
@@ -55,6 +55,6 @@ PY
   || qa_results.sh add "07.knobs-persist" fail "knobs missing from config.toml"
 
 # Restore risks ON for the extraction scenarios.
-"$D" switch "Risks" on; sleep 0.5
+"${D[@]}" switch "Risks" on; sleep 0.5
 "$PYVENV" "$SNAP" "$SHOTS/07_settings_intelligence.png" :97
 echo "07-DONE"

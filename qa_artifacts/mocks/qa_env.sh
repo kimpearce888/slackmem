@@ -34,4 +34,5 @@ export SLACKMEM_EMBEDDER=deterministic
 
 export XDG_DATA_DIRS=$S/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
 export PYTHONPATH=$S/usr/lib/python3/dist-packages
+export GI_TYPELIB_PATH=$S/usr/lib/x86_64-linux-gnu/girepository-1.0:$S/usr/lib/girepository-1.0
 export PATH=$MOCKS:$S/usr/bin:/home/z/my-project/scripts:$PATH

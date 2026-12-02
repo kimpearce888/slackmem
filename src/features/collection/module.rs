@@ -485,7 +485,14 @@ impl CollectionManager {
             .placeholder_text("Filter channels…")
             .build();
         channels_group.add(&search);
-        let toggles_box = adw::PreferencesGroup::new();
+        // A plain vertical box, NOT a nested PreferencesGroup: libadwaita
+        // re-homes rows of nested groups into the parent's internal listbox,
+        // which makes the rebuild loop below emit "tried to remove non-child"
+        // criticals at every render. GTK box children are safe to clear.
+        let toggles_box = gtk4::Box::builder()
+            .orientation(gtk4::Orientation::Vertical)
+            .spacing(6)
+            .build();
         channels_group.add(&toggles_box);
         let mute_row = adw::ActionRow::builder()
             .title("Mute Bot Channels")
@@ -528,14 +535,14 @@ impl CollectionManager {
                         gtk4::glib::Propagation::Proceed // let the visual state settle
                     });
                     row.add_suffix(&switch);
-                    toggles_box.add(&row);
+                    toggles_box.append(&row);
                 }
                 if toggles.borrow().is_empty() {
                     let empty = adw::ActionRow::builder()
                         .title("No channels discovered yet")
                         .subtitle("Run a sync to populate the list")
                         .build();
-                    toggles_box.add(&empty);
+                    toggles_box.append(&empty);
                 }
             }
         };

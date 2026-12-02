@@ -20,6 +20,13 @@ echo -n "qa" | timeout 5 "$S/usr/bin/gnome-keyring-daemon" --unlock \
     --replace --components=secrets >/tmp/gk.env 2>/dev/null || true
 sleep 1.5
 while IFS= read -r line; do export "$line"; done < /tmp/gk.env 2>/dev/null || true
+# Wait until the daemon actually owns org.freedesktop.secrets (claim can lag).
+for _ in $(seq 1 20); do
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.NameHasOwner org.freedesktop.secrets 2>/dev/null \
+        | grep -q true && break
+    sleep 0.5
+done
 
 # 2. Accessibility bus, fully manual: the sysroot's bus-launcher binary
 #    hardcodes a compile-time conf prefix that does not exist on this

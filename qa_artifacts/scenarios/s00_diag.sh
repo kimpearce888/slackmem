@@ -12,3 +12,6 @@ for i in range(root.get_child_count()):
     app = root.get_child_at_index(i)
     print("app:", app.get_name(), "children:", app.get_child_count())
 PY
+
+echo "=== dumpframe:"
+"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | head -80

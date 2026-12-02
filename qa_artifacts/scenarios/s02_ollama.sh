@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 # QA scenario 02 — Preferences → AI Server → Ollama connect + model load.
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
-D="$SYS_PY $PYDRIVE"
+D=("$SYS_PY" "$PYDRIVE")
 
-"$D" clickat 1096 47                     # header preferences (gear icon)
+"${D[@]}" click "Preferences"                 # header gear button
 sleep 2
-"$D" click "AI Server"                   # preferences page list
+"${D[@]}" click "AI Server"                   # preferences page list
 sleep 1.5
-"$D" combo "Server App" "Ollama"
+"${D[@]}" combo "Server App" "Ollama"
 sleep 1
-"$D" settext "Server URL" "http://127.0.0.1:18083"
+"${D[@]}" settext "Server URL" "http://127.0.0.1:18083"
 sleep 0.5
-"$D" click "Connect"
+"${D[@]}" click "Connect"
 sleep 6
 
-if "$D" text "2 models"; then
+if "${D[@]}" text "2 models"; then
   qa_results.sh add "02.ollama-connect" pass "connected badge + model count visible"
 else
   qa_results.sh add "02.ollama-connect" fail "no model count after connect"
 fi
-if "$D" text "qwen3:8b"; then
+if "${D[@]}" text "qwen3:8b"; then
   qa_results.sh add "02.ollama-models" pass "qwen3:8b listed"
 else
   qa_results.sh add "02.ollama-models" fail "qwen3:8b missing"
