@@ -29,6 +29,9 @@ pub struct ExtractedItem {
     pub evidence_message_ts: Vec<String>,
     pub confidence: f64,
     pub quote_snippet: String,
+    /// Assignee Slack user id (nullable; drives the Inbox
+    /// "Assigned to Me" filter).
+    pub owner_user_id: Option<String>,
 }
 
 /// Why one raw item was rejected ( surfaced for diagnostics/tests).
@@ -182,12 +185,17 @@ pub fn validate_extraction(
             rejected.push(Rejection::UnknownEvidence(unknown));
             continue;
         }
+        let owner = item
+            .get("owner_user_id")
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
         accepted.push(ExtractedItem {
             kind,
             summary,
             evidence_message_ts: evidence,
             confidence,
             quote_snippet: quote,
+            owner_user_id: owner,
         });
     }
     (accepted, rejected)

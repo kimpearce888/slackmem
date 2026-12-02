@@ -8,6 +8,7 @@
 
 pub mod battery;
 pub mod idle;
+pub mod knowledge_store;
 
 use std::sync::{Arc, Mutex};
 

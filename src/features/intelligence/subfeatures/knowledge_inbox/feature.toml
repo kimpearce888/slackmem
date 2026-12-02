@@ -1,0 +1,20 @@
+[module]
+id = "intelligence.knowledge_inbox"
+name = "Knowledge Inbox"
+version = "1.0.0"
+kind = "subfeature"
+parent = "intelligence"
+entry_struct = "KnowledgeInboxModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["intelligence"]
+optional = []
+
+[capabilities]
+provides = ["intelligence.knowledge_inbox"]
+ui_slots = ["nav.primary"]

@@ -97,10 +97,16 @@ impl FeatureModule for KnowledgeExtractorModule {
     }
 
     fn migrations(&self) -> Vec<ModuleMigration> {
-        vec![ModuleMigration {
-            version: 1,
-            sql: services::store::MIGRATION_SQL,
-        }]
+        vec![
+            ModuleMigration {
+                version: 1,
+                sql: crate::features::intelligence::shared::knowledge_store::MIGRATION_SQL,
+            },
+            ModuleMigration {
+                version: 2,
+                sql: crate::features::intelligence::shared::knowledge_store::MIGRATION_V2_SQL,
+            },
+        ]
     }
 
     async fn init(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
@@ -171,8 +177,9 @@ mod tests {
                 .contains(&"intelligence.knowledge_extractor"),
             "generated MANIFEST static must mirror feature.toml capabilities"
         );
-        assert_eq!(module.migrations().len(), 1);
+        assert_eq!(module.migrations().len(), 2);
         assert!(module.migrations()[0].sql.contains("CREATE TABLE IF NOT EXISTS knowledge_items"));
+        assert!(module.migrations()[1].sql.contains("ADD COLUMN status"));
     }
 
     async fn boot_with_fixture(
@@ -308,7 +315,7 @@ mod tests {
 
         // The bitemporal store holds exactly the accepted rows.
         let host = ctx.database_host_slot.get().cloned().expect("host");
-        assert_eq!(services::store::count_all(&host).expect("count"), 4);
+        assert_eq!(crate::features::intelligence::shared::knowledge_store::count_all(&host).expect("count"), 4);
         module.stop().await.expect("stop");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -347,7 +354,7 @@ mod tests {
         // Bitemporal audit trail: superseded rows keep valid_from and
         // gain valid_until + superseded_by.
         let host = ctx.database_host_slot.get().cloned().expect("host");
-        let history = services::store::thread_history(
+        let history = crate::features::intelligence::shared::knowledge_store::thread_history(
             &host, "T08ACME99", "C01PGTHRD", "1760438400.000100",
         )
         .expect("history");

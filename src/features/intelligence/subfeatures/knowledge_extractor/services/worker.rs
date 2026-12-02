@@ -136,12 +136,21 @@ pub async fn scan_thread(
         // Supersede candidates: still-valid rows of the SAME kind whose
         // statement cosine > 0.80 vs the new summary (PSD 7).
         let candidates = store::active_items(host, workspace_id, &item.kind)?;
+        // The validated item converts to the feature-level payload.
+        let payload = crate::features::intelligence::shared::knowledge_store::KnowledgeItem {
+            kind: item.kind.clone(),
+            statement: item.summary.clone(),
+            evidence_message_ts: item.evidence_message_ts.clone(),
+            confidence: item.confidence,
+            quote_snippet: item.quote_snippet.clone(),
+            owner_user_id: item.owner_user_id.clone(),
+        };
         let new_id = store::insert_item(
             host,
             workspace_id,
             channel_id,
             thread_ts,
-            item,
+            &payload,
             now_ms, // valid_from: the thread's activity window opens now
             now_ms, // transaction time
         )?;
