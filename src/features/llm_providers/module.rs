@@ -265,11 +265,11 @@ impl LlmProvidersManager {
             row_url.set_text(&ui.initial_url(index));
             row_key.set_visible(provider.requires_key || provider.optional_key);
             if provider.requires_key && !provider.key_configured {
-                row_key.set_property("subtitle", "Required — the provider refuses requests without it.");
+                row_key.set_subtitle("Required — the provider refuses requests without it.");
             } else if provider.optional_key {
-                row_key.set_property("subtitle", "Optional Bearer token.");
+                row_key.set_subtitle("Optional Bearer token.");
             } else {
-                row_key.set_property("subtitle", "");
+                row_key.set_subtitle("");
             }
         }
 
