@@ -40,3 +40,8 @@
 .smoke-profile/
 core
 *.core
+
+# Phase 7 E2E QA: transient session state (never committed); the mock
+# suite, scenarios, screenshots and the report ARE committed.
+/qa_artifacts/sandbox/
+/qa_artifacts/screenshots/*.log

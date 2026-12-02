@@ -36,6 +36,7 @@ pub struct ImportSummary {
 }
 
 /// The local cache importer subfeature module.
+#[derive(Clone)]
 pub struct DesktopCacheModule {
     /// Composition-root DatabaseHost slot (P2-01 pipeline fills it).
     database_host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
@@ -187,9 +188,39 @@ impl FeatureModule for DesktopCacheModule {
     }
 
     fn domain_capability(&self) -> Option<Arc<dyn DomainCapability>> {
-        // The importer is invoked through the collection manager's ingest
-        // path; the capability slot marks the subfeature as attached.
-        Some(Arc::new(ImportCapability))
+        // A REAL handle around the import pipeline (the manager's
+        // "Import Local Slack Cache" button drives it). The instance
+        // clones the shared host slot + event bus — both Arc'd.
+        let module = Self {
+            database_host_slot: Arc::clone(&self.database_host_slot),
+            events: self.events.clone(),
+        };
+        Some(Arc::new(
+            crate::features::collection::shared::cache_import::CacheImportHandle {
+                run: Arc::new(move |home: &Path| {
+                    let module = module.clone();
+                    let home = home.to_path_buf();
+                    Box::pin(async move {
+                        module
+                            .import(&home)
+                            .await
+                            .map(|summary| {
+                                crate::features::collection::shared::cache_import::ImportSummary {
+                                    messages: summary.messages,
+                                }
+                            })
+                            .map_err(|err| err.to_string())
+                    })
+                        as futures::future::BoxFuture<
+                            'static,
+                            Result<
+                                crate::features::collection::shared::cache_import::ImportSummary,
+                                String,
+                            >,
+                        >
+                }),
+            },
+        ) as Arc<dyn DomainCapability>)
     }
 
     fn register_ui(&self, slots: &mut crate::core::application::ui_slots::UiSlotRegistry) {
@@ -219,9 +250,6 @@ impl FeatureModule for DesktopCacheModule {
         info!(module = self.manifest().id, "Import Local Slack Cache row registered");
     }
 }
-
-/// Marker capability marking the importer as attached (PSD 4.1).
-struct ImportCapability;
 
 #[cfg(test)]
 mod tests {

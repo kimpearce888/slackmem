@@ -78,10 +78,23 @@ impl FeatureModule for VectorUsearchModule {
             .data_dir
             .join("models")
             .join("qwen3-embedding-0.6b");
+        // Engine selection: `SLACKMEM_EMBEDDER=deterministic` keeps the
+        // offline hash-derived engine (QA sandboxes, air-gapped hosts); the
+        // default stays the lazy fastembed Qwen3 engine.
+        let backend: Box<dyn EmbeddingBackend> =
+            if std::env::var("SLACKMEM_EMBEDDER").as_deref() == Ok("deterministic") {
+                info!(
+                    module = self.manifest().id,
+                    "deterministic embedding engine selected (SLACKMEM_EMBEDDER)"
+                );
+                Box::new(services::backend::DeterministicBackend)
+            } else {
+                Box::new(FastembedBackend::new(model_dir, QWEN3_EMBEDDING_REPO))
+            };
         let service = Arc::new(VectorIndexer::new(
             Arc::clone(&ctx.database_host_slot),
             index_path,
-            Box::new(FastembedBackend::new(model_dir, QWEN3_EMBEDDING_REPO)),
+            backend,
         ));
         self.service = Some(service);
         info!(

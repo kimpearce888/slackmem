@@ -367,6 +367,53 @@ pub trait WsSource: Send {
     async fn next_event(&mut self) -> Option<String>;
 }
 
+/// Production source: a live `tokio-tungstenite` WebSocket connection to
+/// the Slack real-time edge (QA: `SLACKMEM_SLACK_WS_BASE` points at a
+/// local mock). Pings are answered inline so the supervisor loop stays a
+/// pure event reader.
+pub struct TungsteniteSource {
+    socket: tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >,
+}
+
+impl TungsteniteSource {
+    /// Open the socket. `url` is a full `ws(s)://…` endpoint.
+    pub async fn connect(url: &str) -> Result<Self, String> {
+        let (socket, _response) = tokio_tungstenite::connect_async(url)
+            .await
+            .map_err(|err| format!("websocket connect failed: {err}"))?;
+        Ok(Self { socket })
+    }
+}
+
+#[async_trait::async_trait]
+impl WsSource for TungsteniteSource {
+    async fn next_event(&mut self) -> Option<String> {
+        use futures::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        while let Some(frame) = self.socket.next().await {
+            match frame {
+                Ok(Message::Text(text)) => return Some(text.to_string()),
+                Ok(Message::Ping(payload)) => {
+                    // Keep the 30 s ping contract without leaving the
+                    // supervisor's read loop.
+                    let _ = self.socket.send(Message::Pong(payload)).await;
+                }
+                Ok(_) => continue,
+                Err(err) => {
+                    tracing::warn!(
+                        error = %err,
+                        "websocket read failed; stream ended (reconnect)"
+                    );
+                    return None;
+                }
+            }
+        }
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,9 +9,36 @@
 pub mod battery;
 pub mod embedding;
 pub mod idle;
+pub mod settled;
 pub mod knowledge_store;
 
 use std::sync::{Arc, Mutex};
+
+/// Type-erased extraction runner (PSD 4.1): the manager drives settled
+/// scans through this handle WITHOUT importing the extractor subfeature
+/// (feature-level `shared/`, PSD 8.2 removability). The count return
+/// keeps the trait free of child-owned types.
+#[async_trait::async_trait]
+pub trait ExtractRunner: Send + Sync {
+    /// Run one settled thread through the pipeline; returns the number
+    /// of accepted knowledge items. `allowed_kinds` forwards the user's
+    /// kind toggles (`None` = every kind).
+    async fn extract_thread(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        thread_ts: &str,
+        now_ms: i64,
+        allowed_kinds: Option<&[&str]>,
+    ) -> Result<usize, String>;
+}
+
+/// The downcastable capability payload for
+/// `intelligence.knowledge_extractor`.
+#[derive(Clone)]
+pub struct ExtractorHandle {
+    pub runner: Arc<dyn ExtractRunner>,
+}
 
 /// Who currently holds the gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

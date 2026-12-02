@@ -31,7 +31,8 @@ use crate::core::shared_services::secrets::SecretStore;
 pub mod services;
 
 use self::services::{
-    handle_event, CollectingNotifier, Notifier, WsSource, WS_PING_INTERVAL,
+    handle_event, BackoffController, CollectingNotifier, Notifier, TungsteniteSource, WsSource,
+    WS_PING_INTERVAL,
 };
 
 /// Live session state driving the Sync Status Pill (PSD 4.3).
@@ -184,16 +185,23 @@ impl FeatureModule for RealtimeSyncModule {
         self.database_host_slot = Arc::clone(&ctx.database_host_slot);
         self.secrets = Arc::clone(&ctx.secrets);
         self.events = ctx.events.clone();
+        // Config-first, env-seeded (QA): `SLACKMEM_SLACK_WORKSPACE_ID`
+        // overrides `[modules."collection.realtime_sync"] workspace_id`.
+        let configured = ctx
+            .config
+            .read()
+            .await
+            .modules
+            .get("collection.realtime_sync")
+            .and_then(|module| module.values.get("workspace_id"))
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
         self.workspace_id = Mutex::new(
-            ctx.config
-                .read()
-                .await
-                .modules
-                .get("collection.realtime_sync")
-                .and_then(|module| module.values.get("workspace_id"))
-                .and_then(|value| value.as_str())
-                .unwrap_or_default()
-                .to_string(),
+            std::env::var("SLACKMEM_SLACK_WORKSPACE_ID")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or(configured),
         );
         info!(
             module = self.manifest().id,
@@ -203,6 +211,61 @@ impl FeatureModule for RealtimeSyncModule {
     }
 
     async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // Production supervisor: one persistent socket loop with the PSD
+        // backoff ladder (2 s → 60 s). The endpoint comes from
+        // `SLACKMEM_SLACK_WS_BASE` (Slack socket-mode URLs are issued by
+        // `apps.connections.open`; QA points the variable at a local mock).
+        // Without an endpoint the supervisor stays dormant — the pill
+        // keeps reporting `Reconnecting…` exactly like a dropped session.
+        if let Some(url) = std::env::var("SLACKMEM_SLACK_WS_BASE")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+        {
+            let supervisor = RealtimeSyncModule {
+                database_host_slot: Arc::clone(&self.database_host_slot),
+                secrets: Arc::clone(&self.secrets),
+                events: self.events.clone(),
+                notifier: Arc::clone(&self.notifier),
+                paused: Arc::clone(&self.paused),
+                status: Mutex::new(self.status()),
+                workspace_id: Mutex::new(self.workspace_id.lock().expect("ws").clone()),
+            };
+            let workspace = self.workspace_id.lock().expect("ws").clone();
+            tokio::spawn(async move {
+                let mut backoff = BackoffController::default();
+                loop {
+                    if supervisor.is_paused() {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                        continue;
+                    }
+                    match TungsteniteSource::connect(&url).await {
+                        Ok(mut source) => {
+                            supervisor.set_status(SyncStatus::Live);
+                            backoff.reset();
+                            match supervisor.supervise_once(&workspace, &mut source).await {
+                                Ok(frames) => info!(
+                                    module = "collection.realtime_sync",
+                                    frames,
+                                    "rtm stream ended; reconnecting"
+                                ),
+                                Err(err) => warn!(
+                                    module = "collection.realtime_sync",
+                                    error = %err,
+                                    "rtm supervisor cycle failed"
+                                ),
+                            }
+                        }
+                        Err(err) => warn!(
+                            module = "collection.realtime_sync",
+                            error = %err,
+                            "rtm connect failed; backing off"
+                        ),
+                    }
+                    supervisor.set_status(SyncStatus::Reconnecting);
+                    tokio::time::sleep(Duration::from_millis(backoff.next_delay_ms())).await;
+                }
+            });
+        }
         info!(module = self.manifest().id, "Realtime sync started");
         Ok(())
     }

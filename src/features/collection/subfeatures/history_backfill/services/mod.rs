@@ -97,9 +97,13 @@ impl BackfillTransport for ReqwestBackfillTransport {
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
+        // Base URL override (QA/E2E): `SLACKMEM_SLACK_API_BASE` redirects the
+        // Web API to a local mock; production defaults to slack.com.
+        let base = std::env::var("SLACKMEM_SLACK_API_BASE")
+            .unwrap_or_else(|_| "https://slack.com/api".to_string());
         let response = self
             .client
-            .get(format!("https://slack.com/api/{endpoint}"))
+            .get(format!("{base}/{endpoint}"))
             .query(&query)
             .header("Authorization", format!("Bearer {}", self.xoxc))
             .header("Cookie", format!("d={}", self.xoxd))

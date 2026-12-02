@@ -689,8 +689,22 @@ impl FeatureModule for CollectionManager {
         // shared::cache_import). The typed handle lands when the child
         // adopts the shared service; until then the button is present but
         // disabled (graceful degradation, see trigger_cache_import).
-        let cache: Option<crate::features::collection::shared::cache_import::CacheImportHandle> =
-            None;
+        // The desktop_cache child's typed handle (PSD 4.1 downcast) —
+        // absent subfeature keeps the button gracefully disabled.
+        let cache = self.children.children().iter().find_map(|module| {
+            if !module
+                .manifest()
+                .provides
+                .contains(&"collection.cache_import")
+            {
+                return None;
+            }
+            let capability = module.domain_capability()?;
+            let any: Arc<dyn std::any::Any + Send + Sync> = capability;
+            any.downcast::<crate::features::collection::shared::cache_import::CacheImportHandle>()
+                .ok()
+                .map(|handle| (*handle).clone())
+        });
         let ui_state = SlackSyncUi {
             config: Arc::clone(&self.config),
             config_path: self.config_path.clone(),

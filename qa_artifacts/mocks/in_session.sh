@@ -1,0 +1,74 @@
+#!/bin/bash
+# Runs INSIDE the dbus session: keyring + idle mock + mock servers + the
+# app, then hands control to the scenario script. Usage:
+#   in_session.sh [--no-llm] [--fresh] <scenario-script>
+source /home/z/my-project/scripts/slackmem_env.sh
+source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
+
+NO_LLM=0
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --no-llm) NO_LLM=1; shift;;
+    --fresh) rm -rf "$XDG_CONFIG_HOME"/slackmem "$XDG_DATA_HOME"/slackmem; shift;;
+  esac
+done
+SCENARIO=$1
+rm -f "$SANDBOX/ws_trigger.json" "$SANDBOX/stop_llm.flag"
+
+# 1. Keyring so secrets persist across in-session app relaunches.
+echo -n "qa" | timeout 5 "$S/usr/bin/gnome-keyring-daemon" --unlock \
+    --replace --components=secrets >/tmp/gk.env 2>/dev/null || true
+sleep 1.5
+while IFS= read -r line; do export "$line"; done < /tmp/gk.env 2>/dev/null || true
+
+# 2. Accessibility bus, fully manual: the sysroot's bus-launcher binary
+#    hardcodes a compile-time conf prefix that does not exist on this
+#    host, so we run the bus + registryd ourselves and publish the
+#    address through AT_SPI_BUS_ADDRESS.
+A11Y_CONF="$S/usr/share/defaults/at-spi2/accessibility.conf"
+A11Y_ADDR=$("$S/usr/bin/dbus-daemon" --config-file "$A11Y_CONF" \
+    --print-address --fork --nopidfile 2>/dev/null)
+export AT_SPI_BUS_ADDRESS="$A11Y_ADDR"
+AT_SPI_BUS_ADDRESS="$A11Y_ADDR" \
+    "$S/usr/libexec/at-spi2-registryd" >/tmp/registryd.log 2>&1 &
+sleep 1
+
+# 2b. ScreenSaver idle mock (the PSD idle gate reads 3600s -> scans run).
+"$SYS_PY" "$MOCKS/idle_dbus_mock.py" >/tmp/idle_mock.log 2>&1 &
+sleep 1
+
+# 3. Mock server suite.
+MOCK_FLAGS="--slack --ws"
+[[ $NO_LLM -eq 0 ]] && MOCK_FLAGS="$MOCK_FLAGS --ollama --lmstudio --unsloth"
+python3 "$MOCKS/mock_servers.py" $MOCK_FLAGS >/tmp/mocks.log 2>&1 &
+sleep 1.5
+
+# 4. The app (INSTALLED binary by default; QA_APP_BIN overrides).
+APP_BIN=${QA_APP_BIN:-/tmp/qa_stage/usr/bin/slackmem}
+"$APP_BIN" >"$SANDBOX/app.log" 2>&1 &
+APP_PID=$!
+
+# Wait for the main window, then pin it to a known geometry.
+for _ in $(seq 1 50); do
+  xdotool search --onlyvisible --name "^SlackMem" >/dev/null 2>&1 && break
+  sleep 0.5
+done
+sleep 2
+WID=$(xdotool search --onlyvisible --name "^SlackMem" 2>/dev/null | head -1 || true)
+if [[ -n "${WID:-}" ]]; then
+  xdotool windowmove "$WID" 20 20 2>/dev/null || true
+  xdotool windowsize "$WID" 1120 760 2>/dev/null || true
+  xdotool windowactivate "$WID" 2>/dev/null || true
+fi
+sleep 1.5
+
+# 5. The scenario drives the GUI + takes screenshots.
+set +e
+bash "$SCENARIO"
+RC=$?
+set -e
+
+kill "$APP_PID" 2>/dev/null || true
+sleep 1.5
+pkill -f mock_servers.py 2>/dev/null || true
+exit "$RC"

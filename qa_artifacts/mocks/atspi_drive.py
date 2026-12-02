@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""AT-SPI GUI driver for SlackMem E2E QA (Phase 7).
+
+Human-style interaction through the accessibility tree: find widgets by
+visible name/role, click via ATK actions (mouse-event fallback), type
+into entries, press keys, and dump trees for debugging.
+
+Run with the sysroot python3 (pygobject/pyatspi from the GTK sysroot)
+inside the dbus-run-session where the app lives.
+
+Usage patterns (CLI, for scenario scripts):
+  atspi_drive.py dump                       -- print the whole tree
+  atspi_drive.py dumpframe                  -- compact name/role list
+  atspi_drive.py click "Sign In"            -- click by accessible name
+  atspi_drive.py clickrole push button "Connect"
+  atspi_drive.py settext "Search…" "query"  -- fill an entry by name
+  atspi_drive.py key Return                 -- press a key
+  atspi_drive.py text "Some visible text"   -- assert a text exists
+"""
+import sys
+import time
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+def desktop():
+    try:
+        return Atspi.get_desktop(0)
+    except Exception as error:
+        raise SystemExit(f"A11Y-BUS-UNAVAILABLE: {error}")
+
+
+def n_children(node):
+    try:
+        return node.get_child_count()
+    except Exception:
+        try:
+            return node.get_n_children()
+        except Exception:
+            return 0
+
+
+def child_at(node, index):
+    try:
+        return node.get_child_at_index(index)
+    except Exception:
+        return None
+
+
+def find_app(timeout=30.0, name_fragments=("slackmem", "SlackMem")):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = desktop()
+        for i in range(n_children(root)):
+            app = child_at(root, i)
+            if app is None:
+                continue
+            name = app.get_name() or ""
+            if any(fragment.lower() in name.lower()
+                   for fragment in name_fragments):
+                return app
+        time.sleep(0.5)
+    raise SystemExit("APP-NOT-FOUND on the accessibility bus")
+
+
+def walk(node, depth=0, out=None):
+    if out is None:
+        out = []
+    name = node.get_name() or ""
+    role = node.get_role_name()
+    out.append((depth, role, name, node))
+    for _ in range(n_children(node)):
+        child = child_at(node, _)
+        if child is not None:
+            walk(child, depth + 1, out)
+    return out
+
+
+def find(app_or_node, name=None, role=None, contains=False, timeout=10.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for _depth, node_role, node_name, node in walk(app_or_node):
+            if role and node_role != role:
+                continue
+            if name is None:
+                return node
+            if contains:
+                if name.lower() in (node_name or "").lower():
+                    return node
+            elif (node_name or "") == name:
+                return node
+        time.sleep(0.4)
+    return None
+
+
+def find_any_text(app, fragment, timeout=20.0):
+    """Assert any accessible node's text/name contains fragment."""
+    deadline = time.time() + timeout
+    fragment_lower = fragment.lower()
+    while time.time() < deadline:
+        for _depth, _role, node_name, node in walk(app):
+            if fragment_lower in (node_name or "").lower():
+                return node
+            if node.get_role() == Atspi.Role.TEXT:
+                try:
+                    contents = node.get_text_contents() or ""
+                except Exception:
+                    contents = ""
+                if fragment_lower in contents.lower():
+                    return node
+        time.sleep(0.5)
+    return None
+
+
+def node_text(node, max_len=400):
+    try:
+        return node.get_text(0, max_len, {})
+    except Exception:
+        return ""
+
+
+def click(node, fallback_mouse=True):
+    actions = node.get_n_actions()
+    for index in range(actions):
+        try:
+            if node.do_action(index):
+                return True
+        except Exception:
+            continue
+    if fallback_mouse:
+        component = node.get_component()
+        if component:
+            extents = component.get_extents(Atspi.CoordType.SCREEN)
+            x = extents.x + extents.width // 2
+            y = extents.y + extents.height // 2
+            Atspi.generate_mouse_event(x, y, "b1p")
+            Atspi.generate_mouse_event(x, y, "b1r")
+            return True
+    return False
+
+
+def set_text(node, value):
+    try:
+        editable = node.query_editable_text()
+        if editable.set_text_contents(value):
+            return True
+    except Exception:
+        pass
+    try:
+        text = node.query_text()
+        text.set_contents(value)
+        return True
+    except Exception:
+        return False
+
+
+def press_key(keystring):
+    Atspi.generate_keyboard_event(0, keystring,
+                                  Atspi.KeyboardEventType.KEY_SYM)
+    return True
+
+
+def select_combo(node, choice_label):
+    """AdwComboRow/GtkDropDown: click the row, then the choice button."""
+    click(node)
+    time.sleep(0.6)
+    app = node
+    while app.get_parent() is not None:
+        app = app.get_parent()
+    choice = find(app, choice_label, role="push button", timeout=4.0)
+    if choice is not None:
+        click(choice)
+        return True
+    choice = find(app, choice_label, contains=True, timeout=2.0)
+    if choice is not None:
+        click(choice)
+        return True
+    return False
+
+
+def toggle_switch(node, want=True):
+    """Click an AdwSwitchRow until its switch matches `want`."""
+    # The row's switch child exposes 'check box'/'toggle' role.
+    for _depth, role, _name, child in walk(node):
+        if role in ("check box", "toggle button"):
+            state = child.get_state(Atspi.StateType.CHECKED)
+            if bool(state) != want:
+                click(child)
+                time.sleep(0.4)
+            return True
+    click(node)
+    return True
+
+
+# ---------------------------------------------------------------------------
+def main():
+    cmd = sys.argv[1]
+    app = find_app(timeout=float(
+        sys.argv[-1]) if sys.argv[-1].replace(".", "").isdigit() else 25.0)
+    if cmd == "dump":
+        for depth, role, name, _node in walk(app):
+            print(f"{'  '*depth}{role}: {name!r}")
+    elif cmd == "dumpframe":
+        seen = set()
+        for depth, role, name, _node in walk(app):
+            line = f"{role}|{name}"
+            if line not in seen:
+                seen.add(line)
+                print(line)
+    elif cmd == "click":
+        name = sys.argv[2]
+        node = find(app, name, contains=True, timeout=25.0) or \
+            find(app, name, role="push button", timeout=5.0)
+        if node is None:
+            raise SystemExit(f"NOT-FOUND: {name}")
+        ok = click(node)
+        print("CLICKED" if ok else "CLICK-FAILED", name)
+    elif cmd == "settext":
+        name, value = sys.argv[2], sys.argv[3]
+        node = find(app, name, contains=True, timeout=25.0)
+        if node is None:
+            raise SystemExit(f"NOT-FOUND: {name}")
+        # The EntryRow's editable text child carries the entry role.
+        target = node
+        for _depth, role, _n, child in walk(node):
+            if role == "text" and child.get_role() == Atspi.Role.TEXT:
+                target = child
+                break
+        if not set_text(target, value):
+            raise SystemExit(f"SETTEXT-FAILED: {name}")
+        print("SETTEXT-OK", name, "=", value[:60])
+    elif cmd == "spin":
+        name, value = sys.argv[2], sys.argv[3]
+        node = find(app, name, contains=True, timeout=25.0)
+        if node is None:
+            raise SystemExit(f"NOT-FOUND: {name}")
+        target = node
+        for _depth, _role, _n, child in walk(node):
+            if child.get_role() == Atspi.Role.TEXT:
+                target = child
+                break
+        set_text(target, value)
+        press_key("Return")
+        print("SPIN", name, value)
+    elif cmd == "clickat":
+        x, y = int(sys.argv[2]), int(sys.argv[3])
+        Atspi.generate_mouse_event(x, y, "b1p")
+        Atspi.generate_mouse_event(x, y, "b1r")
+        print("CLICKAT", x, y)
+    elif cmd == "key":
+        press_key(sys.argv[2])
+        print("KEY", sys.argv[2])
+    elif cmd == "text":
+        fragment = sys.argv[2]
+        node = find_any_text(app, fragment, timeout=30.0)
+        if node is None:
+            raise SystemExit(f"TEXT-NOT-FOUND: {fragment}")
+        print("TEXT-FOUND", fragment[:60])
+    elif cmd == "combo":
+        row_name, choice = sys.argv[2], sys.argv[3]
+        node = find(app, row_name, contains=True, timeout=25.0)
+        if node is None:
+            raise SystemExit(f"NOT-FOUND: {row_name}")
+        ok = select_combo(node, choice)
+        print("COMBO-SET" if ok else "COMBO-FAILED", row_name, choice)
+    elif cmd == "switch":
+        row_name, want = sys.argv[2], sys.argv[3] == "on"
+        node = find(app, row_name, contains=True, timeout=25.0)
+        if node is None:
+            raise SystemExit(f"NOT-FOUND: {row_name}")
+        toggle_switch(node, want)
+        print("SWITCH", row_name, want)
+    else:
+        raise SystemExit(f"unknown command {cmd}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# QA scenario 02 — Preferences → AI Server → Ollama connect + model load.
+source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
+D="$SYS_PY $PYDRIVE"
+
+"$D" clickat 1096 47                     # header preferences (gear icon)
+sleep 2
+"$D" click "AI Server"                   # preferences page list
+sleep 1.5
+"$D" combo "Server App" "Ollama"
+sleep 1
+"$D" settext "Server URL" "http://127.0.0.1:18083"
+sleep 0.5
+"$D" click "Connect"
+sleep 6
+
+if "$D" text "2 models"; then
+  qa_results.sh add "02.ollama-connect" pass "connected badge + model count visible"
+else
+  qa_results.sh add "02.ollama-connect" fail "no model count after connect"
+fi
+if "$D" text "qwen3:8b"; then
+  qa_results.sh add "02.ollama-models" pass "qwen3:8b listed"
+else
+  qa_results.sh add "02.ollama-models" fail "qwen3:8b missing"
+fi
+# Protocol proof: the mock logged /api/tags + /api/show
+python3 - <<'PY'
+import json, pathlib
+log = json.loads(pathlib.Path("/tmp/my-project/slackmem/qa_artifacts/sandbox/protocol_log.json").read_text())
+tags = any(r["protocol"]=="ollama" and "/api/tags" in r.get("detail","") and r["ok"] for r in log)
+print("OLLAMA-TAGS", "ok" if tags else "MISSING")
+PY
+[[ "$(python3 -c "
+import json,pathlib
+log=json.loads(pathlib.Path('$SANDBOX/protocol_log.json').read_text())
+print(any(r['protocol']=='ollama' and '/api/tags' in r.get('detail','') and r['ok'] for r in log))")" == True ]] \
+  && qa_results.sh add "02.ollama-protocol" pass "mock saw /api/tags" \
+  || qa_results.sh add "02.ollama-protocol" fail "no /api/tags logged"
+
+"$PYVENV" "$SNAP" "$SHOTS/02_settings_ai_ollama.png" :97
+qa_results.sh scan-applog
+echo "02-DONE"

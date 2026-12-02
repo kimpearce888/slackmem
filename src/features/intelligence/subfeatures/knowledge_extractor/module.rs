@@ -21,6 +21,7 @@ use crate::core::shared_services::database_host::DatabaseHost;
 pub mod services;
 
 use services::client::{BridgeClient, ExtractionClient};
+use crate::features::intelligence::shared::ExtractorHandle;
 use services::supersede::{Embedder, LocalHashEmbedder};
 use services::worker::scan_thread;
 
@@ -59,12 +60,14 @@ impl KnowledgeExtractorModule {
 
     /// Run one settled thread through the full pipeline (the manager and
     /// tests drive this; scheduling gates live in P5-01 machinery).
+    /// `allowed_kinds` forwards the user's kind toggles (`None` = all).
     pub async fn extract_thread(
         &self,
         workspace_id: &str,
         channel_id: &str,
         thread_ts: &str,
         now_ms: i64,
+        allowed_kinds: Option<&[&str]>,
     ) -> Result<services::worker::ScanOutcome, String> {
         let host = self
             .database_host_slot
@@ -79,6 +82,7 @@ impl KnowledgeExtractorModule {
             channel_id,
             thread_ts,
             now_ms,
+            allowed_kinds,
         )
         .await
     }
@@ -139,19 +143,42 @@ impl FeatureModule for KnowledgeExtractorModule {
 
     fn domain_capability(&self) -> Option<Arc<dyn DomainCapability>> {
         // The capability carries the module itself (Arc'd engines) so the
-        // manager can drive scans without importing internals.
-        let module = Arc::new(Self::with_engines(
+        // manager can drive scans without importing internals. The host
+        // slot pointer rides along — a fresh empty slot here would strand
+        // every capability-driven scan with "database host unavailable".
+        let mut module = Self::with_engines(
             Arc::clone(&self.client),
             Arc::clone(&self.embedder),
-        ));
-        Some(Arc::new(ExtractorHandle { module })
-            as Arc<dyn DomainCapability>)
+        );
+        module.database_host_slot = Arc::clone(&self.database_host_slot);
+        Some(Arc::new(ExtractorHandle {
+            runner: Arc::new(module),
+        }) as Arc<dyn DomainCapability>)
     }
 }
 
-/// The downcastable capability payload (PSD 4.1).
-pub struct ExtractorHandle {
-    pub module: Arc<KnowledgeExtractorModule>,
+/// The shared runner: accepted-count projection over the full pipeline.
+#[async_trait::async_trait]
+impl crate::features::intelligence::shared::ExtractRunner for KnowledgeExtractorModule {
+    async fn extract_thread(
+        &self,
+        workspace_id: &str,
+        channel_id: &str,
+        thread_ts: &str,
+        now_ms: i64,
+        allowed_kinds: Option<&[&str]>,
+    ) -> Result<usize, String> {
+        let outcome = KnowledgeExtractorModule::extract_thread(
+            self,
+            workspace_id,
+            channel_id,
+            thread_ts,
+            now_ms,
+            allowed_kinds,
+        )
+        .await?;
+        Ok(outcome.accepted.len())
+    }
 }
 
 #[cfg(test)]
@@ -291,7 +318,7 @@ mod tests {
         module.start(&ctx).await.expect("start");
 
         let outcome = module
-            .extract_thread("T08ACME99", "C01PGTHRD", "1760438400.000100", 1_761_020_000_000)
+            .extract_thread("T08ACME99", "C01PGTHRD", "1760438400.000100", 1_761_020_000_000, None)
             .await
             .expect("scan");
         assert_eq!(outcome.accepted.len(), 4, "the 0.48 risk is dropped");
@@ -335,14 +362,14 @@ mod tests {
         module.start(&ctx).await.expect("start");
 
         let first = module
-            .extract_thread("T08ACME99", "C01PGTHRD", "1760438400.000100", 1_761_020_000_000)
+            .extract_thread("T08ACME99", "C01PGTHRD", "1760438400.000100", 1_761_020_000_000, None)
             .await
             .expect("first scan");
         assert_eq!(first.accepted.len(), 4);
         assert_eq!(first.superseded.len(), 0);
 
         let second = module
-            .extract_thread("T08ACME99", "C01PGTHRD", "1760438400.000100", 1_761_030_000_000)
+            .extract_thread("T08ACME99", "C01PGTHRD", "1760438400.000100", 1_761_030_000_000, None)
             .await
             .expect("second scan");
         assert_eq!(second.accepted.len(), 2);

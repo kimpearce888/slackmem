@@ -27,8 +27,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use adw::prelude::*;
 use gtk4::prelude::*;
 use gtk4::{glib, Button, Label, Switch};
+use libadwaita as adw;
 use tracing::info;
 
 use crate::core::application::ui_slots::{UiSlot, UiSlotContribution, UiSlotRegistry};
@@ -71,8 +73,12 @@ where
         .block_on(future)
 }
 
-/// Build the live Storage & Privacy tab (PSD 4.3 Tab 4).
+/// Build the live Storage & Privacy tab (PSD 4.3 Tab 4). The content
+/// Box rides inside a REAL `AdwPreferencesPage` so the shell's page
+/// downcast renders it (a bare Box fell into the empty-page fallback).
 pub fn build_storage_privacy(state: &Arc<PrivacyOpsState>) -> gtk4::Widget {
+    let page = adw::PreferencesPage::new();
+    page.set_title("Storage & Privacy");
     let root = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     root.set_margin_top(12);
     root.set_margin_bottom(12);
@@ -306,7 +312,12 @@ pub fn build_storage_privacy(state: &Arc<PrivacyOpsState>) -> gtk4::Widget {
     wipe_row.append(&wipe_status);
     root.append(&wipe_row);
 
-    root.upcast::<gtk4::Widget>()
+    // AdwPreferencesPage hosts AdwPreferencesGroup children; a group
+    // accepts ANY widget, so the content Box rides inside one group.
+    let group = adw::PreferencesGroup::new();
+    group.add(&root);
+    page.add(&group);
+    page.upcast::<gtk4::Widget>()
 }
 
 /// Unix seconds (the backup file name stamp).

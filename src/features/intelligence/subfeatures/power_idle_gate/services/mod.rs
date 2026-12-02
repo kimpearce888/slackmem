@@ -7,4 +7,4 @@
 
 pub use crate::features::intelligence::shared::{battery, idle};
 
-pub mod settled;
+pub use crate::features::intelligence::shared::settled;

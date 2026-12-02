@@ -8,11 +8,20 @@ APP_ID="io.slackmem.SlackMem"
 APP_DIR="packaging/appimage/AppDir"
 DEPLOY_TOOL="${LINUXDEPLOY:-packaging/appimage/linuxdeploy-x86_64.AppImage}"
 
+GTK_PLUGIN="${GTK_PLUGIN_TOOL:-packaging/appimage/linuxdeploy-plugin-gtk}"
+
 if [[ ! -x "$DEPLOY_TOOL" ]]; then
     echo "downloading linuxdeploy + GTK4 plugin (one-time)..." >&2
     curl -fsSL -o "$DEPLOY_TOOL" \
         "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
     chmod +x "$DEPLOY_TOOL"
+fi
+
+if [[ ! -x "$GTK_PLUGIN" ]]; then
+    echo "downloading linuxdeploy-plugin-gtk (one-time)..." >&2
+    curl -fsSL -o "$GTK_PLUGIN" \
+        "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh"
+    chmod +x "$GTK_PLUGIN"
 fi
 
 cargo build --release

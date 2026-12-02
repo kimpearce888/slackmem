@@ -39,7 +39,7 @@ pub mod services;
 
 use self::services::{
     drain_thread_queue, sync_channels, sync_channel_history, sync_users, BackfillStats,
-    BackfillTransport,
+    BackfillTransport, ReqwestBackfillTransport,
 };
 
 /// Canonical secret key prefixes (PSD 5.3, mirrors cdp_auth).
@@ -159,9 +159,20 @@ impl HistoryBackfillModule {
             .collect()
     }
 
-    /// Resolve the workspace's session tokens from the Secret Service
-    /// (PSD 5.3, written by the P2-04 bootstrap).
+    /// Resolve the workspace's session tokens. QA seed first
+    /// (`SLACKMEM_SLACK_XOXC` / `SLACKMEM_SLACK_XOXD` env — keeps test
+    /// secrets out of CI keyrings), then the Secret Service (PSD 5.3,
+    /// written by the P2-04 bootstrap).
     async fn session_tokens(&self) -> Result<(String, String), ModuleError> {
+        let env_xoxc = std::env::var("SLACKMEM_SLACK_XOXC")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        let env_xoxd = std::env::var("SLACKMEM_SLACK_XOXD")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        if let (Some(xoxc), Some(xoxd)) = (env_xoxc, env_xoxd) {
+            return Ok((xoxc, xoxd));
+        }
         let workspace_id = self.workspace_id.lock().expect("ws lock").clone();
         let xoxc = self
             .secrets
@@ -327,11 +338,16 @@ impl FeatureModule for HistoryBackfillModule {
             let module = config.modules.get("collection.history_backfill");
             *self.speed.lock().expect("speed lock") =
                 SyncSpeed::from_config(module.and_then(|m| m.values.get("speed")).and_then(|v| v.as_str()));
-            *self.workspace_id.lock().expect("ws lock") = module
-                .and_then(|m| m.values.get("workspace_id"))
-                .and_then(|v| v.as_str())
-                .unwrap_or_default()
-                .to_string();
+            *self.workspace_id.lock().expect("ws lock") = std::env::var("SLACKMEM_SLACK_WORKSPACE_ID")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .or_else(|| {
+                    module
+                        .and_then(|m| m.values.get("workspace_id"))
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                })
+                .unwrap_or_default();
             let channel_sync = module
                 .and_then(|m| m.values.get("channel_sync"))
                 .and_then(|v| v.as_table())
@@ -351,7 +367,49 @@ impl FeatureModule for HistoryBackfillModule {
         Ok(())
     }
 
-    async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+    async fn start(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // Production supervisor: a periodic full backfill pass against the
+        // configured workspace (users → channels → history → replies).
+        // Tokens resolve from the QA env seed or the Secret Service;
+        // `SLACKMEM_SLACK_API_BASE` overrides the Web API root (QA mock).
+        // A pass that fails (no tokens yet, offline) is deferred to the
+        // next tick — never fatal.
+        let worker = HistoryBackfillModule {
+            database_host_slot: Arc::clone(&self.database_host_slot),
+            secrets: Arc::clone(&self.secrets),
+            events: self.events.clone(),
+            speed: Mutex::new(self.speed()),
+            workspace_id: Mutex::new(self.workspace_id.lock().expect("ws lock").clone()),
+            channel_sync: Mutex::new(self.channel_sync.lock().expect("channel lock").clone()),
+        };
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+                if matches!(worker.speed(), SyncSpeed::Paused) {
+                    continue;
+                }
+                let Ok((xoxc, xoxd)) = worker.session_tokens().await else {
+                    continue;
+                };
+                let Ok(transport) = ReqwestBackfillTransport::new(xoxc, xoxd) else {
+                    continue;
+                };
+                match worker.run_backfill(&ctx, &transport, 5).await {
+                    Ok(stats) if stats.messages > 0 => info!(
+                        module = "collection.history_backfill",
+                        messages = stats.messages,
+                        "scheduled backfill pass ingested messages"
+                    ),
+                    Err(err) => info!(
+                        module = "collection.history_backfill",
+                        error = %err,
+                        "scheduled backfill pass deferred"
+                    ),
+                    _ => {}
+                }
+            }
+        });
         info!(module = self.manifest().id, "History backfill started");
         Ok(())
     }

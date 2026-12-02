@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use tracing::info;
 
-use crate::core::communication::{AppEvent, SearchEvent};
+use crate::core::communication::{AppEvent, CollectionEvent, SearchEvent};
 use crate::core::module_registry::{
     FeatureManager, FeatureModule, ManagerCore, ModuleContext, ModuleError, ModuleManifest,
     ModuleMigration,
@@ -151,6 +151,73 @@ impl FeatureModule for IndexingManager {
     }
 
     async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // Production wiring: react to ingested messages (backfill,
+        // realtime, cache import) by re-chunking the channel; the vector
+        // embedder drains pending chunks on its own cadence. Mutations
+        // invalidate + purge through the chunker's mutation path.
+        let chunker_self = self.chunker_handle().ok();
+        let events = self.events.clone();
+        let mut rx = events.subscribe();
+        let host_slot = Arc::clone(&self.database_host_slot);
+        tokio::spawn(async move {
+            while let Ok(event) = rx.recv().await {
+                let Some(handle) = &chunker_self else {
+                    continue;
+                };
+                match event {
+                    AppEvent::Collection(CollectionEvent::MessagesIngested { channel_id, .. }) => {
+                        // Single-workspace deployments: resolve the id
+                        // from the workspaces table.
+                        let Some(workspace) = host_slot.get().and_then(|host| {
+                            host.with_connection(|connection| {
+                                connection.query_row(
+                                    "SELECT id FROM workspaces LIMIT 1",
+                                    [],
+                                    |row| row.get::<_, String>(0),
+                                )
+                            })
+                            .ok()
+                        }) else {
+                            continue;
+                        };
+                        if let Ok(chunk_ids) =
+                            (handle.index_channel)(&workspace, &channel_id).await
+                            && !chunk_ids.is_empty()
+                        {
+                            events.publish(AppEvent::from(SearchEvent::ChunksIndexed {
+                                chunk_ids,
+                            }));
+                        }
+                    }
+                    AppEvent::Collection(CollectionEvent::MessageMutated {
+                        message_id,
+                        is_deleted,
+                    }) => {
+                        let Some(workspace) = host_slot.get().and_then(|host| {
+                            host.with_connection(|connection| {
+                                connection.query_row(
+                                    "SELECT id FROM workspaces LIMIT 1",
+                                    [],
+                                    |row| row.get::<_, String>(0),
+                                )
+                            })
+                            .ok()
+                        }) else {
+                            continue;
+                        };
+                        if let Ok(chunk_ids) =
+                            (handle.handle_mutation)(&workspace, message_id, is_deleted).await
+                            && !chunk_ids.is_empty()
+                        {
+                            events.publish(AppEvent::from(SearchEvent::ChunksIndexed {
+                                chunk_ids,
+                            }));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        });
         info!(module = self.manifest().id, "Indexing manager started");
         Ok(())
     }

@@ -11,8 +11,13 @@
 
 use std::sync::Arc;
 
+use adw::prelude::*;
+use gtk4::glib;
 use gtk4::prelude::*;
-use gtk4::Label;
+use libadwaita as adw;
+use tokio::sync::RwLock;
+
+use crate::core::shared_services::config::SlackMemConfig;
 
 use crate::core::application::ui_slots::{UiSlotContribution, UiSlotRegistry};
 use crate::core::module_registry::{
@@ -37,14 +42,68 @@ pub struct IntelligenceTabModule {
     /// Composition-root DatabaseHost slot (captured at `init`; the live
     /// widget reads the knowledge store through it).
     database_host_slot: Option<Arc<std::sync::OnceLock<Arc<DatabaseHost>>>>,
+    /// Modular config store: the tab OWNS `[modules."settings.intelligence"]`
+    /// and persists its switches there (PSD 5.2).
+    config: Option<Arc<RwLock<SlackMemConfig>>>,
+    /// `config.toml` location for persistence; `None` in tests.
+    config_path: Option<std::path::PathBuf>,
 }
 
 impl IntelligenceTabModule {
     pub fn new() -> Self {
         Self {
             database_host_slot: None,
+            config: None,
+            config_path: None,
         }
     }
+
+}
+
+/// Persist one knob into `[modules."settings.intelligence"]` (PSD 5.2)
+/// and save `config.toml` when a path is known.
+async fn persist_knob(
+    config: &Arc<RwLock<SlackMemConfig>>,
+    config_path: Option<&std::path::PathBuf>,
+    key: &str,
+    value: toml::Value,
+) {
+    let snapshot = {
+        let mut config = config.write().await;
+        let module = config
+            .modules
+            .entry("settings.intelligence".to_string())
+            .or_default();
+        module.values.insert(key.to_string(), value);
+        config.clone()
+    };
+    if let Some(path) = config_path {
+        if let Err(err) = snapshot.save(path) {
+            tracing::warn!(error = %err, "failed to save config.toml");
+        }
+    }
+}
+
+/// Read one boolean knob (absent = the documented default).
+fn knob_bool(config: &RwLock<SlackMemConfig>, key: &str, default: bool) -> bool {
+    config
+        .blocking_read()
+        .modules
+        .get("settings.intelligence")
+        .and_then(|module| module.values.get(key))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(default)
+}
+
+/// Read one integer knob (absent = the documented default).
+fn knob_int(config: &RwLock<SlackMemConfig>, key: &str, default: i64) -> i64 {
+    config
+        .blocking_read()
+        .modules
+        .get("settings.intelligence")
+        .and_then(|module| module.values.get(key))
+        .and_then(|value| value.as_integer())
+        .unwrap_or(default)
 }
 
 impl Default for IntelligenceTabModule {
@@ -77,95 +136,215 @@ fn read_knowledge_counts(
     .map_err(|err| err.to_string())
 }
 
-/// The live tab page: extraction status + scheduling posture.
+/// The live tab page: extraction toggles, scheduling knobs, and the
+/// gate posture notes. A REAL `AdwPreferencesPage` so the shell's
+/// downcast renders it (the P5-03 Box variant never displayed).
 fn build_intelligence_tab(
     host_slot: &Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
-) -> gtk4::Widget {
-    let root = gtk4::Box::new(gtk4::Orientation::Vertical, 16);
-    root.set_margin_top(24);
-    root.set_margin_bottom(24);
-    root.set_margin_start(24);
-    root.set_margin_end(24);
+    config: Arc<RwLock<SlackMemConfig>>,
+    config_path: Option<std::path::PathBuf>,
+) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    page.set_title("Intelligence");
 
-    let title = Label::new(Some("Intelligence"));
-    title.add_css_class("title-2");
-    title.set_xalign(0.0);
-    root.append(&title);
-
-    // Extraction status: per-kind open/total counts (own SQL).
-    let extraction_title = Label::new(Some("Knowledge extraction"));
-    extraction_title.add_css_class("heading");
-    extraction_title.set_xalign(0.0);
-    root.append(&extraction_title);
-    let summary = Label::new(Some(&match host_slot.get().cloned() {
-        Some(host) => {
-            // Own SQL (PSD 8.2): the knowledge store belongs to the
-            // intelligence feature — this tab reads only through its own
-            // query.
-            let counts = read_knowledge_counts(&host).unwrap_or_default();
-            if counts.is_empty() {
-                "No knowledge items yet — the extraction worker fills the \
-                 store from settled threads."
-                    .to_string()
-            } else {
-                counts
-                    .iter()
-                    .map(|(kind, status, count)| {
-                        format!("{kind}/{status}: {count}")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("  ·  ")
+    // -- Knowledge extraction ------------------------------------------
+    let extraction = adw::PreferencesGroup::new();
+    extraction.set_title("Knowledge extraction");
+    let status = adw::ActionRow::builder()
+        .title("Extraction status")
+        .subtitle(match host_slot.get().cloned() {
+            Some(host) => {
+                let counts = read_knowledge_counts(&host).unwrap_or_default();
+                if counts.is_empty() {
+                    "No knowledge items yet — the extraction worker fills \
+                     the store from settled threads."
+                        .to_string()
+                } else {
+                    counts
+                        .iter()
+                        .map(|(kind, status, count)| format!("{kind}/{status}: {count}"))
+                        .collect::<Vec<_>>()
+                        .join("  ·  ")
+                }
             }
+            None => "No database attached yet.".to_string(),
+        })
+        .build();
+    extraction.add(&status);
+    let kind_rows: [(&str, &str, &str); 4] = [
+        ("extract_decisions", "Decisions", "Extract decision statements"),
+        ("extract_action_items", "Action Items", "Extract assignable action items"),
+        ("extract_risks", "Risks", "Extract risk statements"),
+        ("extract_open_questions", "Open Questions", "Extract open questions"),
+    ];
+    for (key, title, subtitle) in kind_rows {
+        let row = adw::SwitchRow::builder()
+            .title(title)
+            .subtitle(subtitle)
+            .active(knob_bool(&config, key, true))
+            .build();
+        {
+            let config = Arc::clone(&config);
+            let config_path = config_path.clone();
+            let key = key.to_string();
+            row.connect_active_notify(move |switch| {
+                let config = Arc::clone(&config);
+                let config_path = config_path.clone();
+                let key = key.clone();
+                let active = switch.is_active();
+                glib::spawn_future_local(async move {
+                    persist_knob(&config, config_path.as_ref(), &key, toml::Value::Boolean(active))
+                        .await;
+                });
+            });
         }
-        None => "No database attached yet.".to_string(),
-    }));
-    summary.set_wrap(true);
-    summary.set_xalign(0.0);
-    root.append(&summary);
+        extraction.add(&row);
+    }
+    let chatter = adw::SwitchRow::builder()
+        .title("Casual-chatter filter")
+        .subtitle("Skip threads without decisions, markers, substance, or two humans")
+        .active(knob_bool(&config, "casual_chatter_filter", true))
+        .build();
+    {
+        let config = Arc::clone(&config);
+        let config_path = config_path.clone();
+        chatter.connect_active_notify(move |switch| {
+            let config = Arc::clone(&config);
+            let config_path = config_path.clone();
+            let active = switch.is_active();
+            glib::spawn_future_local(async move {
+                persist_knob(
+                    &config,
+                    config_path.as_ref(),
+                    "casual_chatter_filter",
+                    toml::Value::Boolean(active),
+                )
+                .await;
+            });
+        });
+    }
+    extraction.add(&chatter);
+    page.add(&extraction);
 
-    // Scheduling posture (the P5-01 gate rules; the D-Bus probes run at
-    // scan time — the tab states the policy, not a live reading).
-    let posture_title = Label::new(Some("Scheduling posture"));
-    posture_title.add_css_class("heading");
-    posture_title.set_xalign(0.0);
-    root.append(&posture_title);
-    for (heading, body) in [
+    // -- Scheduling ------------------------------------------------------
+    let scheduling = adw::PreferencesGroup::new();
+    scheduling.set_title("Scheduling");
+    let battery_row = adw::SwitchRow::builder()
+        .title("Scan on battery")
+        .subtitle("Allow background extraction while discharging")
+        .active(knob_bool(&config, "scan_on_battery", false))
+        .build();
+    {
+        let config = Arc::clone(&config);
+        let config_path = config_path.clone();
+        battery_row.connect_active_notify(move |switch| {
+            let config = Arc::clone(&config);
+            let config_path = config_path.clone();
+            let active = switch.is_active();
+            glib::spawn_future_local(async move {
+                persist_knob(
+                    &config,
+                    config_path.as_ref(),
+                    "scan_on_battery",
+                    toml::Value::Boolean(active),
+                )
+                .await;
+            });
+        });
+    }
+    scheduling.add(&battery_row);
+    let idle_row = adw::SwitchRow::builder()
+        .title("Idle gate")
+        .subtitle("Wait for ≥15 minutes of user inactivity before scans")
+        .active(knob_bool(&config, "idle_gate", true))
+        .build();
+    {
+        let config = Arc::clone(&config);
+        let config_path = config_path.clone();
+        idle_row.connect_active_notify(move |switch| {
+            let config = Arc::clone(&config);
+            let config_path = config_path.clone();
+            let active = switch.is_active();
+            glib::spawn_future_local(async move {
+                persist_knob(
+                    &config,
+                    config_path.as_ref(),
+                    "idle_gate",
+                    toml::Value::Boolean(active),
+                )
+                .await;
+            });
+        });
+    }
+    scheduling.add(&idle_row);
+    let wait = adw::SpinRow::builder()
+        .title("Wait after reply (s)")
+        .subtitle("Minimum seconds after the last reply before a thread may be scanned")
+        .adjustment(&gtk4::Adjustment::new(
+            knob_int(&config, "wait_after_reply_secs", 30) as f64,
+            0.0,
+            3600.0,
+            15.0,
+            60.0,
+            0.0,
+        ))
+        .build();
+    {
+        let config = Arc::clone(&config);
+        let config_path = config_path.clone();
+        wait.connect_changed(move |spin| {
+            let config = Arc::clone(&config);
+            let config_path = config_path.clone();
+            let value = spin.value() as i64;
+            glib::spawn_future_local(async move {
+                persist_knob(
+                    &config,
+                    config_path.as_ref(),
+                    "wait_after_reply_secs",
+                    toml::Value::Integer(value),
+                )
+                .await;
+            });
+        });
+    }
+    scheduling.add(&wait);
+    page.add(&scheduling);
+
+    // -- Posture notes (the P5-01 gate rules) ----------------------------
+    let posture = adw::PreferencesGroup::new();
+    posture.set_title("Scheduling posture");
+    for (title, subtitle) in [
         (
             "Power",
-            "Background scans pause while the machine is discharging \
-             (org.freedesktop.UPower). Without a battery service the gate \
-             degrades safely.",
+            "Background scans pause while discharging (org.freedesktop.UPower); \
+             without a battery service the gate degrades safely.",
         ),
         (
             "Idle",
             "Background scans wait for ≥15 minutes of user inactivity \
-             (org.freedesktop.ScreenSaver). Unknown idle state blocks \
-             conservatively.",
+             (org.freedesktop.ScreenSaver). Unknown idle state blocks conservatively.",
         ),
         (
             "Concurrency",
-            "Exactly one background job at a time; interactive Q&A \
-             preempts immediately.",
+            "Exactly one background job at a time; interactive Q&A preempts immediately.",
         ),
         (
             "Extraction rules",
-            "Threads settle after ≥2h idle with ≥2 humans and ≥40 words \
-             (or explicit markers). Items are kept only above the 0.75 \
-             confidence floor with strict message provenance; rephrased \
-             statements supersede older ones (cosine > 0.80).",
+            "Threads settle after ≥2h idle with ≥2 humans and ≥40 words (or explicit \
+             markers). Items are kept only above the 0.75 confidence floor with strict \
+             message provenance; rephrased statements supersede older ones (cosine > 0.80).",
         ),
     ] {
-        let heading = Label::new(Some(heading));
-        heading.add_css_class("dimmed");
-        heading.set_xalign(0.0);
-        root.append(&heading);
-        let body_label = Label::new(Some(body));
-        body_label.set_wrap(true);
-        body_label.set_xalign(0.0);
-        root.append(&body_label);
+        let row = adw::ActionRow::builder().title(title).subtitle(subtitle).build();
+        row.add_prefix(&{
+            let dot = gtk4::Label::new(Some("·"));
+            dot.add_css_class("dimmed");
+            dot
+        });
+        posture.add(&row);
     }
-
-    root.upcast::<gtk4::Widget>()
+    page.add(&posture);
+    page
 }
 
 #[async_trait::async_trait]
@@ -180,12 +359,20 @@ impl FeatureModule for IntelligenceTabModule {
 
     fn register_ui(&self, slots: &mut UiSlotRegistry) {
         if let Some(host_slot) = self.database_host_slot.clone() {
+            let config = self
+                .config
+                .clone()
+                .expect("config captured at init before register_ui");
+            let config_path = self.config_path.clone();
             slots.register(UiSlotContribution::live(
                 crate::core::application::ui_slots::UiSlot::PreferencesPage,
                 self.manifest().id,
                 "Intelligence",
                 None,
-                std::rc::Rc::new(move || build_intelligence_tab(&host_slot)),
+                std::rc::Rc::new(move || {
+                    build_intelligence_tab(&host_slot, Arc::clone(&config), config_path.clone())
+                        .upcast::<gtk4::Widget>()
+                }),
             ));
         } else {
             // Fallback path (init never ran): static descriptor.
@@ -195,6 +382,8 @@ impl FeatureModule for IntelligenceTabModule {
 
     async fn init(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
         self.database_host_slot = Some(Arc::clone(&ctx.database_host_slot));
+        self.config = Some(Arc::clone(&ctx.config));
+        self.config_path = ctx.config_path.clone();
         tracing::info!(module = self.manifest().id, "Intelligence tab initialized (live)");
         Ok(())
     }

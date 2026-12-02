@@ -116,6 +116,8 @@ pub fn build_extraction_prompt(
 }
 
 /// Run one settled thread through the full extraction pipeline.
+/// `allowed_kinds` (QA/user toggle) keeps only the enabled kinds —
+/// `None` accepts every validated kind.
 pub async fn scan_thread(
     host: &Arc<DatabaseHost>,
     client: &dyn ExtractionClient,
@@ -124,12 +126,16 @@ pub async fn scan_thread(
     channel_id: &str,
     thread_ts: &str,
     now_ms: i64,
+    allowed_kinds: Option<&[&str]>,
 ) -> Result<ScanOutcome, String> {
     let (chunks, message_ids) =
         load_thread_messages(host, workspace_id, channel_id, thread_ts)?;
     let prompt = build_extraction_prompt(&chunks, &message_ids);
     let raw = client.extract(EXTRACTION_SYSTEM, &prompt).await?;
-    let (accepted, rejected) = validate_extraction(&raw, &message_ids);
+    let (mut accepted, rejected) = validate_extraction(&raw, &message_ids);
+    if let Some(kinds) = allowed_kinds {
+        accepted.retain(|item| kinds.contains(&item.kind.as_str()));
+    }
 
     let mut superseded = Vec::new();
     for item in &accepted {

@@ -11,14 +11,79 @@
 
 use std::sync::Arc;
 
-use tracing::info;
+use std::time::Duration;
+
+use tracing::{info, warn};
 
 use crate::core::module_registry::{
     FeatureManager, FeatureModule, ManagerCore, ModuleContext, ModuleError, ModuleManifest,
     ModuleMigration,
 };
 use crate::features::intelligence::shared::IntelligenceGateHandle;
+use crate::features::intelligence::shared::ExtractorHandle;
 use crate::features::intelligence::shared::{battery, idle};
+use crate::features::intelligence::shared::settled;
+
+/// Configuration keys of the Intelligence preferences tab (PSD 5.2). The
+/// `settings.intelligence` module OWNS the table; the scheduler only
+/// reads it (write exclusivity stays with the owning module).
+const KNOBS_TABLE: &str = "settings.intelligence";
+
+/// One scheduling snapshot read from `[modules."settings.intelligence"]`.
+struct ScanKnobs {
+    kinds: Vec<&'static str>,
+    casual_chatter_filter: bool,
+    scan_on_battery: bool,
+    idle_gate: bool,
+    wait_after_reply_secs: i64,
+}
+
+impl Default for ScanKnobs {
+    fn default() -> Self {
+        Self {
+            kinds: vec!["decision", "action_item", "risk", "open_question"],
+            casual_chatter_filter: true,
+            scan_on_battery: false,
+            idle_gate: true,
+            wait_after_reply_secs: 30,
+        }
+    }
+}
+
+async fn read_knobs(config: &tokio::sync::RwLock<crate::core::shared_services::config::SlackMemConfig>) -> ScanKnobs {
+    let config = config.read().await;
+    let Some(module) = config.modules.get(KNOBS_TABLE) else {
+        return ScanKnobs::default();
+    };
+    let get_bool = |key: &str, default: bool| {
+        module
+            .values
+            .get(key)
+            .and_then(|value| value.as_bool())
+            .unwrap_or(default)
+    };
+    let mut knobs = ScanKnobs {
+        casual_chatter_filter: get_bool("casual_chatter_filter", true),
+        scan_on_battery: get_bool("scan_on_battery", false),
+        idle_gate: get_bool("idle_gate", true),
+        wait_after_reply_secs: module
+            .values
+            .get("wait_after_reply_secs")
+            .and_then(|value| value.as_integer())
+            .unwrap_or(30),
+        kinds: Vec::new(),
+    };
+    let push = |knobs: &mut ScanKnobs, key: &'static str, kind: &'static str| {
+        if get_bool(key, true) {
+            knobs.kinds.push(kind);
+        }
+    };
+    push(&mut knobs, "extract_decisions", "decision");
+    push(&mut knobs, "extract_action_items", "action_item");
+    push(&mut knobs, "extract_risks", "risk");
+    push(&mut knobs, "extract_open_questions", "open_question");
+    knobs
+}
 
 /// The intelligence feature manager.
 pub struct IntelligenceManager {
@@ -72,6 +137,28 @@ impl IntelligenceManager {
             .try_background()
             .ok_or(BackgroundBlocked::Busy)
     }
+
+    /// The attached extractor child, through the PSD 4.1 capability
+    /// downcast (`shared::ExtractorHandle`).
+    fn extractor_handle(&self) -> Option<ExtractorHandle> {
+        for module in self.children.children() {
+            if !module
+                .manifest()
+                .provides
+                .contains(&"intelligence.knowledge_extractor")
+            {
+                continue;
+            }
+            let Some(capability) = module.domain_capability() else {
+                continue;
+            };
+            let any: Arc<dyn std::any::Any + Send + Sync> = capability;
+            if let Ok(handle) = Arc::clone(&any).downcast::<ExtractorHandle>() {
+                return Some((*handle).clone());
+            }
+        }
+        None
+    }
 }
 
 /// Why a background scan could not start (PSD 7 scheduling rules).
@@ -115,8 +202,112 @@ impl FeatureModule for IntelligenceManager {
         Ok(())
     }
 
-    async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
-        info!(module = self.manifest().id, "Intelligence manager started");
+    async fn start(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
+        // Production scheduler (PSD 7): every 20 s, read the user's
+        // Intelligence toggles, apply the power/idle rules and the
+        // concurrency-1 gate, then scan every settled thread through the
+        // extractor child. Everything resolves through Arc'd capability
+        // handles — the loop never touches `self`.
+        let gate = self.gate_handle();
+        let extractor = self.extractor_handle();
+        let host_slot = Arc::clone(&ctx.database_host_slot);
+        let config = Arc::clone(&ctx.config);
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(Duration::from_secs(20));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                ticker.tick().await;
+                let knobs = read_knobs(&config).await;
+                if knobs.kinds.is_empty() {
+                    continue;
+                }
+                if !knobs.scan_on_battery
+                    && !battery::should_run_background(battery::upower_battery())
+                {
+                    continue;
+                }
+                if knobs.idle_gate && !idle::idle_ok_for_scan(idle::dbus_idle_seconds()) {
+                    continue;
+                }
+                let (Some(gate), Some(extractor)) = (&gate, &extractor) else {
+                    continue;
+                };
+                let Some(guard) = gate.gate.try_background() else {
+                    continue;
+                };
+                let Some(host) = host_slot.get().cloned() else {
+                    drop(guard);
+                    continue;
+                };
+                let workspace: Option<String> = host
+                    .with_connection(|connection| {
+                        connection.query_row(
+                            "SELECT id FROM workspaces LIMIT 1",
+                            [],
+                            |row| row.get::<_, String>(0),
+                        )
+                    })
+                    .ok();
+                let Some(workspace) = workspace else {
+                    drop(guard);
+                    continue;
+                };
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_millis() as i64)
+                    .unwrap_or(0);
+                let aggregates =
+                    match settled::load_thread_aggregates(&host, &workspace) {
+                        Ok(aggregates) => aggregates,
+                        Err(err) => {
+                            warn!(error = %err, "settled-thread discovery failed");
+                            drop(guard);
+                            continue;
+                        }
+                    };
+                let kind_refs: Vec<&str> = knobs.kinds.clone();
+                let min_settle_ms = knobs.wait_after_reply_secs * 1000;
+                for aggregate in aggregates {
+                    let settled_ok = knobs.casual_chatter_filter
+                        && settled::is_settled(&aggregate, now_ms);
+                    let wait_ok = now_ms - aggregate.last_activity_ms >= min_settle_ms;
+                    if knobs.casual_chatter_filter && !settled_ok {
+                        continue;
+                    }
+                    if !wait_ok {
+                        continue;
+                    }
+                    match extractor
+                        .runner
+                        .extract_thread(
+                            &workspace,
+                            &aggregate.channel_id,
+                            &aggregate.thread_ts,
+                            now_ms,
+                            Some(&kind_refs),
+                        )
+                        .await
+                    {
+                        Ok(accepted) => info!(
+                            workspace = %workspace,
+                            thread = %aggregate.thread_ts,
+                            accepted,
+                            "background extraction scan complete"
+                        ),
+                        Err(err) => info!(
+                            error = %err,
+                            thread = %aggregate.thread_ts,
+                            "extraction scan deferred"
+                        ),
+                    }
+                }
+                drop(guard);
+            }
+        });
+        info!(
+            module = self.manifest().id,
+            "Intelligence manager started (background scheduler active)"
+        );
         Ok(())
     }
 
