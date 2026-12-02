@@ -1,0 +1,28 @@
+# Maintainer: SlackMem maintainers <maintainers@slackmem.io>
+pkgname=slackmem
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Local-first Slack knowledge base with a GTK4 shell"
+arch=('x86_64')
+url="https://github.com/kimpearce888/slackmem"
+license=('MIT')
+depends=('gtk4' 'libadwaita' 'libsecret')
+makedepends=('cargo' 'rust' 'pkg-config')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+options=('!lto')
+
+build() {
+  cd "$pkgname-$pkgver"
+  cargo build --release --frozen
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/slackmem "$pkgdir/usr/bin/slackmem"
+  install -Dm644 packaging/deb/io.slackmem.SlackMem.desktop \
+    "$pkgdir/usr/share/applications/io.slackmem.SlackMem.desktop"
+  install -Dm644 packaging/icon/io.slackmem.SlackMem.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.slackmem.SlackMem.svg"
+  install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

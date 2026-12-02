@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=SlackMem
+GenericName=Slack Knowledge Base
+Comment=Local-first Slack memory: ingest, index, search and ask over your workspace archives
+Exec=slackmem
+Icon=io.slackmem.SlackMem
+Terminal=false
+Categories=Network;Office;Utility;
+Keywords=slack;memory;search;chat;knowledge;
+StartupNotify=true
+StartupWMClass=SlackMem

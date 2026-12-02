@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# SlackMem universal AppImage build (PSD 8.1): linuxdeploy + the GTK4
+# plugin bundle the app AND its GTK/Libadwaita libs for glibc >= 2.38
+# hosts. Run from the repo root: packaging/appimage/build_appimage.sh
+set -euo pipefail
+
+APP_ID="io.slackmem.SlackMem"
+APP_DIR="packaging/appimage/AppDir"
+DEPLOY_TOOL="${LINUXDEPLOY:-packaging/appimage/linuxdeploy-x86_64.AppImage}"
+
+if [[ ! -x "$DEPLOY_TOOL" ]]; then
+    echo "downloading linuxdeploy + GTK4 plugin (one-time)..." >&2
+    curl -fsSL -o "$DEPLOY_TOOL" \
+        "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+    chmod +x "$DEPLOY_TOOL"
+fi
+
+cargo build --release
+
+rm -rf "$APP_DIR"
+mkdir -p "$APP_DIR/usr/bin" "$APP_DIR/usr/share/applications" \
+         "$APP_DIR/usr/share/icons/hicolor/scalable/apps" \
+         "$APP_DIR/usr/share/metainfo"
+install -m755 target/release/slackmem "$APP_DIR/usr/bin/slackmem"
+install -m644 packaging/deb/io.slackmem.SlackMem.desktop \
+    "$APP_DIR/usr/share/applications/$APP_ID.desktop"
+install -m644 packaging/icon/io.slackmem.SlackMem.svg \
+    "$APP_DIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+
+export LINUXDEPLOY_OUTPUT_APPIMAGE="dist/SlackMem-1.0.0-x86_64.AppImage"
+export UPDATE_INFORMATION="gh-releases-zsync|kimpearce888/slackmem|latest|SlackMem-*-x86_64.AppImage.zsync"
+mkdir -p dist
+"$DEPLOY_TOOL" \
+    --appdir "$APP_DIR" \
+    --plugin gtk \
+    --output appimage
+
+echo "AppImage at $LINUXDEPLOY_OUTPUT_APPIMAGE"

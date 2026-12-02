@@ -337,6 +337,6 @@
    "P6-01"
   ],
   "verification": "./scripts/verify.sh && ./scripts/verify_removal.sh --all && cargo build --release",
-  "passes": false
+  "passes": true
  }
 ]
