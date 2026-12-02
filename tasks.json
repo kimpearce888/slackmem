@@ -286,7 +286,7 @@
       "P5-01"
     ],
     "verification": "cargo test extractor && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P5-03",

@@ -18,9 +18,7 @@ use crate::core::module_registry::{
     ModuleMigration,
 };
 use crate::features::intelligence::shared::IntelligenceGateHandle;
-use crate::features::intelligence::subfeatures::power_idle_gate::module::services::{
-    battery, idle,
-};
+use crate::features::intelligence::shared::{battery, idle};
 
 /// The intelligence feature manager.
 pub struct IntelligenceManager {
@@ -169,7 +167,8 @@ mod tests {
     use crate::core::application::{run_database_migrations, ApplicationManager};
     use crate::core::shared_services::paths::MockEnv;
     use crate::core::shared_services::secrets::InMemorySecretStore;
-    use crate::features::intelligence::subfeatures::power_idle_gate::module::PowerIdleGateModule;
+    use crate::core::module_registry::DomainCapability;
+    use crate::features::intelligence::shared::{GateLock, IntelligenceGateHandle};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static SEQ: AtomicUsize = AtomicUsize::new(0);
@@ -211,10 +210,68 @@ mod tests {
         registry.start_all(&ctx).await.expect("modules start");
         run_database_migrations(&registry, &ctx).await.expect("migrations");
 
-        // The full tree attaches the power_idle_gate child.
+        // REMOVABILITY-FIRST: the test fake is fully self-contained — a
+        // capability-claiming stub sharing the feature-level handle type.
+        // It imports NOTHING from the removable subfeature, so the
+        // removal matrix stays green (the P2-07 rule).
+        struct FakeGateModule;
+
+        static FAKE_MANIFEST: ModuleManifest = ModuleManifest {
+            id: "intelligence.power_idle_gate",
+            name: "Fake Gate",
+            version: "1.0.0",
+            kind: crate::core::module_registry::ModuleKind::Subfeature,
+            parent: Some("intelligence"),
+            entry_struct: "FakeGateModule",
+            build_enabled: true,
+            runtime_enabled_by_default: true,
+            removable: true,
+            mandatory_deps: &[],
+            optional_deps: &[],
+            provides: &["intelligence.power_idle_gate"],
+            ui_slots: &[],
+        };
+
+        #[async_trait::async_trait]
+        impl FeatureModule for FakeGateModule {
+            fn manifest(&self) -> &'static ModuleManifest {
+                &FAKE_MANIFEST
+            }
+
+            fn migrations(&self) -> Vec<ModuleMigration> {
+                Vec::new()
+            }
+
+            async fn init(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+                Ok(())
+            }
+
+            async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
+                Ok(())
+            }
+
+            async fn stop(&mut self) -> Result<(), ModuleError> {
+                Ok(())
+            }
+
+            async fn set_enabled(
+                &mut self,
+                _enabled: bool,
+                _ctx: &ModuleContext,
+            ) -> Result<(), ModuleError> {
+                Ok(())
+            }
+
+            fn domain_capability(&self) -> Option<Arc<dyn DomainCapability>> {
+                Some(Arc::new(IntelligenceGateHandle {
+                    gate: Arc::new(GateLock::new()),
+                }) as Arc<dyn DomainCapability>)
+            }
+        }
+
         let mut hub = IntelligenceManager::new();
         hub.init(&ctx).await.expect("init");
-        hub.attach_child(Box::new(PowerIdleGateModule::new()))
+        hub.attach_child(Box::new(FakeGateModule))
             .expect("attach");
         let gate = hub.gate_handle().expect("gate child present");
 

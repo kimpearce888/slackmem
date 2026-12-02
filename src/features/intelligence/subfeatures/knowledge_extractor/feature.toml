@@ -1,0 +1,20 @@
+[module]
+id = "intelligence.knowledge_extractor"
+name = "Knowledge Extractor"
+version = "1.0.0"
+kind = "subfeature"
+parent = "intelligence"
+entry_struct = "KnowledgeExtractorModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["intelligence"]
+optional = ["llm_providers"]
+
+[capabilities]
+provides = ["intelligence.knowledge_extractor"]
+ui_slots = []

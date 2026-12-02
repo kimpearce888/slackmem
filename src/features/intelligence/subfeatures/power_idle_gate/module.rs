@@ -8,7 +8,7 @@
 //! * the **idle gate** — D-Bus screensaver idle detection; scans wait
 //!   for ≥15 minutes of user inactivity (unknown blocks, conservative),
 //! * the **concurrency gate** — exactly ONE background job at a time
-//!   with IMMEDIATE interactive Q&A preemption ([`services::gate`]).
+//!   with IMMEDIATE interactive Q&A preemption ([`shared::GateLock`]).
 //! Plus the zero-LLM settled-thread filter ([`services::settled`]).
 
 use std::sync::Arc;
@@ -25,13 +25,13 @@ pub mod services;
 /// The power/idle gate subfeature module.
 pub struct PowerIdleGateModule {
     /// The shared gate (concurrency-1 + preemption).
-    gate: Arc<services::gate::GateLock>,
+    gate: Arc<crate::features::intelligence::shared::GateLock>,
 }
 
 impl PowerIdleGateModule {
     pub fn new() -> Self {
         Self {
-            gate: Arc::new(services::gate::GateLock::new()),
+            gate: Arc::new(crate::features::intelligence::shared::GateLock::new()),
         }
     }
 }
