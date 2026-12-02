@@ -1,0 +1,20 @@
+[module]
+id = "intelligence.timelines"
+name = "Timelines"
+version = "1.0.0"
+kind = "subfeature"
+parent = "intelligence"
+entry_struct = "TimelinesModule"
+
+[lifecycle]
+build_enabled = true
+runtime_enabled_by_default = true
+removable = true
+
+[dependencies]
+mandatory = ["intelligence"]
+optional = []
+
+[capabilities]
+provides = ["intelligence.timelines"]
+ui_slots = ["nav.primary"]

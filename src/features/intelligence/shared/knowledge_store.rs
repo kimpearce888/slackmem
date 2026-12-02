@@ -223,6 +223,44 @@ pub fn thread_history(
     .map_err(|err| err.to_string())
 }
 
+/// ALL items of a workspace (every kind + status), oldest first — the
+/// clustering input for the P5-04 timelines worker.
+pub fn load_all_items(
+    host: &Arc<DatabaseHost>,
+    workspace_id: &str,
+) -> Result<Vec<KnowledgeRow>, String> {
+    host.with_connection(|connection| {
+        let mut statement = connection.prepare(
+            "SELECT id, kind, statement, confidence, thread_ts, channel_id,
+                    valid_from_ms, valid_until_ms, superseded_by, status, owner_user_id
+             FROM knowledge_items
+             WHERE workspace_id = ?1
+             ORDER BY valid_from_ms ASC, id ASC",
+        )?;
+        let rows = statement
+            .query_map(params![workspace_id], |row| {
+                Ok(KnowledgeRow {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    statement: row.get(2)?,
+                    confidence: row.get(3)?,
+                    thread_ts: row.get(4)?,
+                    channel_id: row.get(5)?,
+                    valid_from_ms: row.get(6)?,
+                    valid_until_ms: row.get(7)?,
+                    superseded_by: row.get(8)?,
+                    status: row
+                        .get::<_, Option<String>>(9)?
+                        .unwrap_or_else(|| STATUS_OPEN.to_string()),
+                    owner_user_id: row.get(10)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    })
+    .map_err(|err| err.to_string())
+}
+
 /// Set one item's lifecycle status (resolve/dismiss from the Inbox).
 pub fn set_item_status(
     host: &Arc<DatabaseHost>,

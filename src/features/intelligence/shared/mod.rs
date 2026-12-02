@@ -7,6 +7,7 @@
 //! extraction worker consumes it for scheduling decisions.
 
 pub mod battery;
+pub mod embedding;
 pub mod idle;
 pub mod knowledge_store;
 

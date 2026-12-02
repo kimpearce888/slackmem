@@ -225,8 +225,8 @@ mod tests {
         let applied_first =
             run_database_migrations(&registry, &ctx).await.expect("migrations run");
         assert_eq!(
-            applied_first, 5,
-            "collection + indexing + fts + knowledge_items v1/v2 apply once here"
+            applied_first, 6,
+            "collection + indexing + fts + knowledge_items v1/v2 + topics apply once here"
         );
 
         let applied_again =

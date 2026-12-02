@@ -310,7 +310,7 @@
       "P5-03"
     ],
     "verification": "cargo test timelines && ./scripts/verify.sh && ./scripts/verify_removal.sh",
-    "passes": false
+    "passes": true
   },
   {
     "id": "P6-01",
