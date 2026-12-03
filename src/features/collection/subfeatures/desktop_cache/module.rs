@@ -183,7 +183,7 @@ impl DesktopCacheModule {
         temp.cleanup();
         info!(
             module = self.manifest().id,
-            imported = messages.len(),
+            imported = message_count,
             "local Slack cache import complete"
         );
         Ok(ImportSummary {
