@@ -3,11 +3,21 @@
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
 D=("$SYS_PY" "$PYDRIVE")
 
-"${D[@]}" click "Preferences"; sleep 2
-"${D[@]}" click "AI Server"; sleep 1.5
-"${D[@]}" combo "Server App" "LM Studio"; sleep 1
-"${D[@]}" settext "Server URL" "http://127.0.0.1:18084"; sleep 0.5
-"${D[@]}" click "Connect"; sleep 6
+# Pixel navigation helpers (a11y coords are garbage on this stack).
+# Prefs tab bar (window offsets, y=715): 353=Slack Sync, 457=AI Server,
+# 559=Intelligence, 660=Storage & Privacy.
+ai_server_page() {
+  "${D[@]}" click "Preferences"; sleep 2.5
+  "${D[@]}" clickxy 457 715; sleep 1.2
+}
+
+ai_server_page
+"${D[@]}" combo_pick 724 165 1     # LM Studio
+sleep 1
+"${D[@]}" typeat 378 229 "http://127.0.0.1:18084"
+sleep 0.5
+"${D[@]}" clickxy 767 440          # Connect
+sleep 6
 
 "${D[@]}" text "qwen3-14b-instruct" \
   && qa_results.sh add "03.lmstudio-model" pass "qwen3-14b-instruct loaded" \

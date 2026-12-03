@@ -17,6 +17,8 @@ Usage patterns (CLI, for scenario scripts):
   atspi_drive.py key Return                 -- press a key
   atspi_drive.py text "Some visible text"   -- assert a text exists
 """
+import re
+import subprocess
 import sys
 import time
 
@@ -123,6 +125,61 @@ def node_text(node, max_len=400):
         return ""
 
 
+def _frame_name(node):
+    """Name of the top-level frame ancestor (== X window title)."""
+    current = node
+    while current is not None:
+        try:
+            if current.get_role() == Atspi.Role.FRAME:
+                return current.get_name() or ""
+        except Exception:
+            return ""
+        current = current.get_parent()
+    return ""
+
+
+def _window_origin(title):
+    """X origin of the visible window whose title matches, via xdotool."""
+    if not title:
+        return None
+    try:
+        out = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name",
+             "^" + re.escape(title) + "$"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.split()
+        for wid in out:
+            geo = subprocess.run(
+                ["xdotool", "getwindowgeometry", "--shell", wid],
+                capture_output=True, text=True, timeout=5,
+            ).stdout
+            vals = dict(line.split("=", 1) for line in geo.strip().splitlines()
+                        if "=" in line)
+            return int(vals["X"]), int(vals["Y"])
+    except Exception:
+        pass
+    return None
+
+
+def _mouse_click_via_window(node):
+    """SCREEN extents from this registry come out garbage on Xvfb, so
+    build absolute coords as X window origin + WINDOW-relative extents."""
+    component = node.get_component()
+    if component is None:
+        return False
+    rel = component.get_extents(Atspi.CoordType.WINDOW)
+    origin = _window_origin(_frame_name(node))
+    if origin is None:
+        return False
+    x = origin[0] + int(rel.x) + int(rel.width) // 2
+    y = origin[1] + int(rel.y) + int(rel.height) // 2
+    if not (0 <= x <= 4000 and 0 <= y <= 3000):
+        return False
+    subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", "1"],
+                   capture_output=True, timeout=5)
+    return True
+
+
 def click(node, fallback_mouse=True):
     actions = node.get_n_actions()
     for index in range(actions):
@@ -132,6 +189,11 @@ def click(node, fallback_mouse=True):
         except Exception:
             continue
     if fallback_mouse:
+        try:
+            if _mouse_click_via_window(node):
+                return True
+        except Exception:
+            pass
         component = node.get_component()
         if component:
             extents = component.get_extents(Atspi.CoordType.SCREEN)
@@ -204,6 +266,123 @@ def main():
     if cmd == "dump":
         for depth, role, name, _node in walk(app):
             print(f"{'  '*depth}{role}: {name!r}")
+    elif cmd == "clickxy":
+        # Pixel-precise click: app-window origin (via xdotool) + offsets.
+        # The a11y boxed-rect API returns garbage on this stack, so all
+        # prefs-dialog targeting goes through measured window offsets.
+        dx, dy = int(sys.argv[2]), int(sys.argv[3])
+        wid = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name", "^SlackMem$"],
+            capture_output=True, text=True, timeout=5).stdout.split()
+        if not wid:
+            print("CLICKXY-NO-WINDOW"); sys.exit(1)
+        geo = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", wid[0]],
+            capture_output=True, text=True, timeout=5).stdout
+        vals = dict(line.split("=", 1) for line in geo.strip().splitlines()
+                    if "=" in line)
+        subprocess.run(["xdotool", "mousemove",
+                        str(int(vals["X"]) + dx),
+                        str(int(vals["Y"]) + dy), "click", "1"],
+                       capture_output=True, timeout=5)
+        print(f"CLICKXY {int(vals['X'])+dx},{int(vals['Y'])+dy}")
+        sys.exit(0)
+    elif cmd == "clickxy":
+        # Pixel-precise click: app-window origin (via xdotool) + offsets.
+        # The a11y boxed-rect API returns garbage on this stack, so all
+        # prefs-dialog targeting goes through measured window offsets.
+        dx, dy = int(sys.argv[2]), int(sys.argv[3])
+        wid = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name", "^SlackMem$"],
+            capture_output=True, text=True, timeout=5).stdout.split()
+        if not wid:
+            print("CLICKXY-NO-WINDOW"); sys.exit(1)
+        geo = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", wid[0]],
+            capture_output=True, text=True, timeout=5).stdout
+        vals = dict(line.split("=", 1) for line in geo.strip().splitlines()
+                    if "=" in line)
+        subprocess.run(["xdotool", "mousemove",
+                        str(int(vals["X"]) + dx),
+                        str(int(vals["Y"]) + dy), "click", "1"],
+                       capture_output=True, timeout=5)
+        print(f"CLICKXY {int(vals['X'])+dx},{int(vals['Y'])+dy}")
+        sys.exit(0)
+    elif cmd == "typeat":
+        # Click the entry at window offset, select-all, type, Enter.
+        dx, dy = int(sys.argv[2]), int(sys.argv[3])
+        text = sys.argv[4]
+        wid = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name", "^SlackMem$"],
+            capture_output=True, text=True, timeout=5).stdout.split()
+        if not wid:
+            print("TYPEAT-NO-WINDOW"); sys.exit(1)
+        geo = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", wid[0]],
+            capture_output=True, text=True, timeout=5).stdout
+        vals = dict(line.split("=", 1) for line in geo.strip().splitlines()
+                    if "=" in line)
+        X, Y = int(vals["X"]) + dx, int(vals["Y"]) + dy
+        subprocess.run(["xdotool", "mousemove", str(X), str(Y), "click", "1"],
+                       capture_output=True, timeout=5)
+        time.sleep(0.4)
+        subprocess.run(["xdotool", "key", "ctrl+a"],
+                       capture_output=True, timeout=5)
+        subprocess.run(["xdotool", "type", "--delay", "30", text],
+                       capture_output=True, timeout=10)
+        time.sleep(0.3)
+        subprocess.run(["xdotool", "key", "Return"],
+                       capture_output=True, timeout=5)
+        print(f"TYPEAT {X},{Y} ok")
+        sys.exit(0)
+    elif cmd == "combo_pick":
+        # AdwComboRow popup: click the row, then item i of the popup that
+        # opens below it (measured: first item row_y+46, spacing 37px).
+        rx, ry, idx = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+        wid = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name", "^SlackMem$"],
+            capture_output=True, text=True, timeout=5).stdout.split()
+        if not wid:
+            print("COMBO-NO-WINDOW"); sys.exit(1)
+        geo = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", wid[0]],
+            capture_output=True, text=True, timeout=5).stdout
+        vals = dict(line.split("=", 1) for line in geo.strip().splitlines()
+                    if "=" in line)
+        X, Y = int(vals["X"]), int(vals["Y"])
+        def _click(dx, dy):
+            subprocess.run(["xdotool", "mousemove", str(X+dx), str(Y+dy),
+                            "click", "1"], capture_output=True, timeout=5)
+        _click(rx, ry)
+        time.sleep(0.9)
+        _click(rx + 90, ry + 46 + 37 * idx)
+        time.sleep(0.6)
+        print(f"COMBO-PICK row={rx},{ry} idx={idx}")
+        sys.exit(0)
+    elif cmd == "wheely":
+        # Scroll the page under (dx,dy) by N wheel clicks (5=down,4=up).
+        dx, dy, n, down = (int(sys.argv[2]), int(sys.argv[3]),
+                           int(sys.argv[4]), sys.argv[5] == "down")
+        wid = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name", "^SlackMem$"],
+            capture_output=True, text=True, timeout=5).stdout.split()
+        if not wid:
+            print("WHEEL-NO-WINDOW"); sys.exit(1)
+        geo = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", wid[0]],
+            capture_output=True, text=True, timeout=5).stdout
+        vals = dict(line.split("=", 1) for line in geo.strip().splitlines()
+                    if "=" in line)
+        X, Y = int(vals["X"]) + dx, int(vals["Y"]) + dy
+        subprocess.run(["xdotool", "mousemove", str(X), str(Y)],
+                       capture_output=True, timeout=5)
+        button = 5 if down else 4
+        for _ in range(n):
+            subprocess.run(["xdotool", "click", str(button)],
+                           capture_output=True, timeout=5)
+            time.sleep(0.15)
+        print(f"WHEELY {X},{Y} n={n} down={down}")
+        sys.exit(0)
     elif cmd == "dumpframe":
         seen = set()
         for depth, role, name, _node in walk(app):

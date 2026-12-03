@@ -3,17 +3,28 @@
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
 D=("$SYS_PY" "$PYDRIVE")
 
-"${D[@]}" click "Preferences"; sleep 2
-"${D[@]}" click "AI Server"; sleep 1.5
-"${D[@]}" combo "Server App" "Unsloth Studio"; sleep 1
+# Pixel navigation helpers (a11y coords are garbage on this stack).
+# Prefs tab bar (window offsets, y=715): 353=Slack Sync, 457=AI Server,
+# 559=Intelligence, 660=Storage & Privacy.
+ai_server_page() {
+  "${D[@]}" click "Preferences"; sleep 2.5
+  "${D[@]}" clickxy 457 715; sleep 1.2
+}
+
+ai_server_page
+"${D[@]}" combo_pick 724 165 3     # Unsloth Studio
+sleep 1
 
 # The API key row must be REQUIRED for this preset.
 "${D[@]}" text "Required" \
   && qa_results.sh add "04.apikey-required" pass "API Key marked required" \
   || qa_results.sh add "04.apikey-required" fail "API Key row not required"
-"${D[@]}" settext "API Key" "sk-unsloth-test"; sleep 0.5
-"${D[@]}" settext "Server URL" "http://127.0.0.1:18085"; sleep 0.5
-"${D[@]}" click "Connect"; sleep 6
+"${D[@]}" typeat 332 275 "sk-unsloth-test"
+sleep 0.5
+"${D[@]}" typeat 378 229 "http://127.0.0.1:18085"
+sleep 0.5
+"${D[@]}" clickxy 767 440          # Connect
+sleep 6
 
 "${D[@]}" text "models ·" \
   && qa_results.sh add "04.unsloth-connect" pass "connected + models loaded" \
