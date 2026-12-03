@@ -93,6 +93,10 @@ pub struct HistoryBackfillModule {
     workspace_id: Mutex<String>,
     /// Channel ON/OFF state (`C…` -> on).
     channel_sync: Mutex<Vec<(String, bool)>>,
+    /// P1-6 guard: checkpoint invalidation runs once per process, on the
+    /// first pass whose database host is live (provisioning lands after
+    /// module `start`, so a pre-loop attempt would see the slot unset).
+    checkpoints_invalidated: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl HistoryBackfillModule {
@@ -104,6 +108,7 @@ impl HistoryBackfillModule {
             speed: Mutex::new(SyncSpeed::Gentle),
             workspace_id: Mutex::new(String::new()),
             channel_sync: Mutex::new(Vec::new()),
+            checkpoints_invalidated: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
@@ -210,6 +215,29 @@ impl HistoryBackfillModule {
     ) -> Result<BackfillStats, ModuleError> {
         let host = self.database_host()?;
         let repository = SlackRepository::new(&host);
+        // P1-6: once per process (and per app upgrade, via app_meta), drop
+        // sync checkpoints so history + thread replies are refetched and
+        // re-chunked. The refetch is idempotent; without it, installs whose
+        // historical reply drain silently failed stay root-only forever.
+        if !self
+            .checkpoints_invalidated
+            .swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            match repository
+                .invalidate_sync_checkpoints_if_version_changed(env!("CARGO_PKG_VERSION"))
+            {
+                Ok(true) => info!(
+                    module = self.manifest().id,
+                    "app upgrade: sync checkpoints invalidated, backfill will resync"
+                ),
+                Ok(false) => {}
+                Err(error) => warn!(
+                    module = self.manifest().id,
+                    error = %error,
+                    "checkpoint invalidation failed"
+                ),
+            }
+        }
         let workspace_id = self.workspace_id.lock().expect("ws lock").clone();
         if workspace_id.is_empty() {
             return Err(ModuleError::Init(
@@ -388,25 +416,10 @@ impl FeatureModule for HistoryBackfillModule {
             speed: Mutex::new(self.speed()),
             workspace_id: Mutex::new(self.workspace_id.lock().expect("ws lock").clone()),
             channel_sync: Mutex::new(self.channel_sync.lock().expect("channel lock").clone()),
+            checkpoints_invalidated: Arc::clone(&self.checkpoints_invalidated),
         };
         let ctx = ctx.clone();
         tokio::spawn(async move {
-            // P1-6: once per app upgrade, invalidate sync checkpoints so
-            // history + thread replies are refetched and re-chunked (the
-            // refetch is idempotent). Existing installs that ingested
-            // replies without the ingest-event fix must resync.
-            if let Ok(host) = worker.database_host() {
-                let repository = crate::features::collection::shared::repo::SlackRepository::new(&host);
-                match repository.invalidate_sync_checkpoints_if_version_changed(env!("CARGO_PKG_VERSION")) {
-                    Ok(true) => {
-                        info!(module = worker.manifest().id, "app upgrade: sync checkpoints invalidated, backfill will resync");
-                    }
-                    Ok(false) => {}
-                    Err(error) => {
-                        warn!(module = worker.manifest().id, error = %error, "checkpoint invalidation failed");
-                    }
-                }
-            }
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(15)).await;
                 if matches!(worker.speed(), SyncSpeed::Paused) {
@@ -465,6 +478,7 @@ impl FeatureModule for HistoryBackfillModule {
             speed: Mutex::new(self.speed()),
             workspace_id: Mutex::new(self.workspace_id.lock().expect("ws").clone()),
             channel_sync: Mutex::new(self.channel_sync.lock().expect("ch").clone()),
+            checkpoints_invalidated: Arc::clone(&self.checkpoints_invalidated),
         };
         slots.register(UiSlotContribution::live(
             UiSlot::PreferencesSection,
