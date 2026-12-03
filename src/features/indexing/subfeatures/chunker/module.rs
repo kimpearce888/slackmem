@@ -70,26 +70,32 @@ impl FeatureModule for ChunkerModule {
         // P1-5: reconcile chunks with the messages table — historical state
         // (replies ingested before the ingest-event fix, chunks lost to an
         // interrupted write) must not starve search, evidence and timelines
-        // forever. Best effort: a failed catch-up only logs.
+        // forever. The database host is provisioned asynchronously by another
+        // module, so wait for it (bounded) in a background task; best effort.
         if let Some(service) = self.service.as_ref() {
-            match service.catch_up_stale_channels() {
-                Ok(reindexed) if !reindexed.is_empty() => {
-                    for (workspace_id, channel_id) in &reindexed {
-                        info!(
-                            module = self.manifest().id,
-                            workspace_id = %workspace_id,
-                            channel_id = %channel_id,
-                            "catch-up reindexed channel chunks"
-                        );
+            let service = service.clone();
+            tokio::spawn(async move {
+                for _ in 0..90 {
+                    if service.host().is_ok() {
+                        match service.catch_up_stale_channels() {
+                            Ok(reindexed) if !reindexed.is_empty() => {
+                                for (workspace_id, channel_id) in &reindexed {
+                                    info!(
+                                        workspace_id = %workspace_id,
+                                        channel_id = %channel_id,
+                                        "catch-up reindexed channel chunks"
+                                    );
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(error) => warn!(error = %error, "chunk catch-up skipped"),
+                        }
+                        return;
                     }
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                 }
-                Ok(_) => {}
-                Err(error) => warn!(
-                    module = self.manifest().id,
-                    error = %error,
-                    "chunk catch-up skipped"
-                ),
-            }
+                warn!("chunk catch-up skipped: database host never provisioned");
+            });
         }
         Ok(())
     }
