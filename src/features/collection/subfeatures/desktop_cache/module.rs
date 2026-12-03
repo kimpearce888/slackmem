@@ -38,13 +38,6 @@ pub struct ImportSummary {
 /// The local cache importer subfeature module.
 #[derive(Clone)]
 
-/// First/last ts of the batch for the sync-checkpoint span.
-fn message_span(messages: &[SlackMessage]) -> Option<(&str, &str)> {
-    let first = messages.first().map(|m| m.ts.as_str())?;
-    let last = messages.last().map(|m| m.ts.as_str())?;
-    Some((first, last))
-}
-
 pub struct DesktopCacheModule {
     /// Composition-root DatabaseHost slot (P2-01 pipeline fills it).
     database_host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
@@ -72,6 +65,13 @@ impl DesktopCacheModule {
     /// attributed to the synthetic `desktop_cache` workspace/channel page
     /// they carry (the cache rows carry their own channel ids when
     /// present; unknown ones land under `imported`).
+    /// First/last ts of the batch for the sync-checkpoint span.
+    fn message_span(messages: &[SlackMessage]) -> Option<(&str, &str)> {
+        let first = messages.first().map(|m| m.ts.as_str())?;
+        let last = messages.last().map(|m| m.ts.as_str())?;
+        Some((first, last))
+    }
+
     pub async fn import(&self, home: &Path) -> Result<ImportSummary, ModuleError> {
         let host = self.database_host()?;
         let sources = services::probe_cache_roots(home);
@@ -126,6 +126,7 @@ impl DesktopCacheModule {
         // Group by the record's channel (fallback: a single "imported"
         // channel) and make sure the channel rows exist before the message
         // upserts reference them.
+        let span = Self::message_span(&messages);
         let mut batches: std::collections::BTreeMap<String, Vec<SlackMessage>> =
             std::collections::BTreeMap::new();
         for message in messages {
@@ -158,7 +159,7 @@ impl DesktopCacheModule {
             .next()
             .cloned()
             .unwrap_or_else(|| "imported".into());
-        if let Some((first, last)) = message_span(&messages) {
+        if let Some((first, last)) = span {
             repository
                 .save_sync_checkpoint(
                     &workspace_id,
