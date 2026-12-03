@@ -127,6 +127,7 @@ impl DesktopCacheModule {
         // channel) and make sure the channel rows exist before the message
         // upserts reference them.
         let span = Self::message_span(&messages);
+        let message_count = messages.len();
         let mut batches: std::collections::BTreeMap<String, Vec<SlackMessage>> =
             std::collections::BTreeMap::new();
         for message in messages {
@@ -172,7 +173,7 @@ impl DesktopCacheModule {
                 .map_err(|err| ModuleError::Init(err.to_string()))?;
         }
 
-        if !messages.is_empty() {
+        if message_count > 0 {
             self.events.publish(AppEvent::from(CollectionEvent::MessagesIngested {
                 channel_id: primary_channel,
                 message_ids: touched,
