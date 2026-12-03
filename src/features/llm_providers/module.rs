@@ -228,6 +228,10 @@ impl LlmProvidersManager {
         // ---- Conditional API key row (PSD 6.3 key policies) ------------
         let row_key = adw::PasswordEntryRow::builder().title("API Key").build();
         server_group.add(&row_key);
+        // This libadwaita's PasswordEntryRow has no subtitle property, so
+        // the required/optional policy lives on a dedicated hint row.
+        let key_hint_row = adw::ActionRow::builder().title("API Key Policy").build();
+        server_group.add(&key_hint_row);
 
         // ---- Searchable model picker + discovery latency ---------------
         let picker = adw::ComboRow::builder()
@@ -252,37 +256,45 @@ impl LlmProvidersManager {
         server_group.add(&connect_row);
         page.add(&server_group);
 
+        /// Put the API-key policy on the hint row's subtitle (ActionRow
+        /// has a real subtitle property; PasswordEntryRow does not).
+        fn key_hint_row_set_policy(hint: &adw::ActionRow, required: bool, optional: bool) {
+            if required {
+                hint.set_subtitle("Required — the provider refuses requests without it.");
+            } else if optional {
+                hint.set_subtitle("Optional Bearer token.");
+            } else {
+                hint.set_subtitle("No API key needed for this preset.");
+            }
+        }
+
         /// Mirror per-provider state onto the URL/key rows.
         fn apply_provider_state(
             ui: &AiServerUi,
             index: usize,
             row_url: &adw::EntryRow,
             row_key: &adw::PasswordEntryRow,
+            key_hint: &adw::ActionRow,
         ) {
             let Some(provider) = ui.providers.get(index) else {
                 return;
             };
             row_url.set_text(&ui.initial_url(index));
             row_key.set_visible(provider.requires_key || provider.optional_key);
-            if provider.requires_key && !provider.key_configured {
-                row_key.set_subtitle("Required — the provider refuses requests without it.");
-            } else if provider.optional_key {
-                row_key.set_subtitle("Optional Bearer token.");
-            } else {
-                row_key.set_subtitle("");
-            }
+            key_hint_row_set_policy(key_hint, provider.requires_key, provider.optional_key);
         }
 
-        apply_provider_state(&ui, ui.initial_selection(), &row_url, &row_key);
+        apply_provider_state(&ui, ui.initial_selection(), &row_url, &row_key, &key_hint_row);
 
         // Preset change: refresh rows + persist active_preset (PSD 5.2).
         {
             let ui = ui.clone();
             let row_url = row_url.clone();
             let row_key = row_key.clone();
+            let key_hint_row = key_hint_row.clone();
             combo.connect_selected_notify(move |combo| {
                 let index = combo.selected() as usize;
-                apply_provider_state(&ui, index, &row_url, &row_key);
+                apply_provider_state(&ui, index, &row_url, &row_key, &key_hint_row);
                 let ui = ui.clone();
                 let preset = ui.providers.get(index).map(|p| p.id.to_string());
                 gtk4::glib::spawn_future_local(async move {
