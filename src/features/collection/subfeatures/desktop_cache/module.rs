@@ -43,6 +43,9 @@ pub struct DesktopCacheModule {
     database_host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
     /// Typed event bus for ingest publication (PSD 4.2).
     events: crate::core::communication::EventBus,
+    /// Home directory for the cache probe (derived from bootstrapped
+    /// paths at `init`; P1-9 wires the preference-row button to it).
+    home: std::path::PathBuf,
 }
 
 impl DesktopCacheModule {
@@ -50,6 +53,7 @@ impl DesktopCacheModule {
         Self {
             database_host_slot: Arc::new(std::sync::OnceLock::new()),
             events: crate::core::communication::EventBus::default(),
+            home: std::env::temp_dir(),
         }
     }
 
@@ -224,6 +228,13 @@ impl FeatureModule for DesktopCacheModule {
     async fn init(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
         self.database_host_slot = Arc::clone(&ctx.database_host_slot);
         self.events = ctx.events.clone();
+        self.home = ctx
+            .paths
+            .data_dir
+            .ancestors()
+            .nth(2)
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_else(std::env::temp_dir);
         info!(
             module = self.manifest().id,
             "Desktop cache importer initialized"
@@ -257,6 +268,7 @@ impl FeatureModule for DesktopCacheModule {
         let module = Self {
             database_host_slot: Arc::clone(&self.database_host_slot),
             events: self.events.clone(),
+            home: self.home.clone(),
         };
         Some(Arc::new(
             crate::features::collection::shared::cache_import::CacheImportHandle {
@@ -290,6 +302,21 @@ impl FeatureModule for DesktopCacheModule {
         // PSD 4.3: the "Import Local Slack Cache" row inside the Sync
         // preferences tab (read-only description at P2-03; the button
         // wiring lands with the sync subfeatures).
+        // P1-9: the row carries a REAL Import button driving the module's
+        // CacheImportHandle. The P2-03 read-only stub made the whole flow
+        // inert (the manager's page has a wired button, but the ATSPI
+        // click could land on this stub row, so the import never ran and
+        // "Imported 0 message(s)" passed the old smoke check silently).
+        let handle = self
+            .domain_capability()
+            .and_then(|capability| {
+                let any: Arc<dyn std::any::Any + Send + Sync> = capability;
+                any.downcast::<crate::features::collection::shared::cache_import::CacheImportHandle>()
+                    .ok()
+                    .map(|typed| (*typed).clone())
+            })
+            .expect("desktop_cache must provide its own cache_import handle");
+        let home = self.home.clone();
         slots.register(UiSlotContribution::live(
             UiSlot::PreferencesSection,
             self.manifest().id,
@@ -304,6 +331,26 @@ impl FeatureModule for DesktopCacheModule {
                          database — no network required.",
                     )
                     .build();
+                let button = gtk4::Button::with_label("Import");
+                let subtitle = row.clone();
+                let handle = handle.clone();
+                let home = home.clone();
+                button.connect_clicked(move |_| {
+                    let handle = handle.clone();
+                    let home = home.clone();
+                    let subtitle = subtitle.clone();
+                    gtk4::glib::spawn_future_local(async move {
+                        match (handle.run)(&home).await {
+                            Ok(summary) => subtitle.set_subtitle(&format!(
+                                "Imported {} message(s) from the local cache.",
+                                summary.messages
+                            )),
+                            Err(err) => subtitle
+                                .set_subtitle(&format!("Import failed: {err}")),
+                        }
+                    });
+                });
+                row.add_suffix(&button);
                 let badge = gtk4::Label::new(Some("offline"));
                 badge.add_css_class("dim-label");
                 row.add_suffix(&badge);

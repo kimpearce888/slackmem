@@ -11,6 +11,7 @@ D=("$SYS_PY" "$PYDRIVE")
 "${D[@]}" text "@devon.patel" \
   && qa_results.sh add "09.lexical-hit" pass "ENG-402 result card shows the thread participant" \
   || qa_results.sh add "09.lexical-hit" fail "no result card"
+"${D[@]}" key "Page_Down"; sleep 2
 "${D[@]}" text "Inspect thread" \
   && qa_results.sh add "09.snippet-row" pass "result row + inspect action present" \
   || qa_results.sh add "09.snippet-row" fail "no inspectable result row"
