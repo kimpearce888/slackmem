@@ -187,7 +187,7 @@ impl DesktopCacheModule {
             "local Slack cache import complete"
         );
         Ok(ImportSummary {
-            messages: messages.len(),
+            messages: message_count,
         })
     }
 
