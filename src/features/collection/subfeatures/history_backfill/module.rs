@@ -284,7 +284,7 @@ impl HistoryBackfillModule {
             }
         }
 
-        stats.threads_drained = drain_thread_queue(
+        let drained = drain_thread_queue(
             &repository,
             &limiter,
             transport,
@@ -294,6 +294,13 @@ impl HistoryBackfillModule {
         )
         .await
         .map_err(|err| ModuleError::Init(err.to_string()))?;
+        stats.threads_drained = drained.drained;
+        for (channel_id, reply_rowids) in drained.ingested {
+            self.events.publish(AppEvent::from(CollectionEvent::MessagesIngested {
+                channel_id,
+                message_ids: reply_rowids,
+            }));
+        }
 
         info!(
             module = self.manifest().id,

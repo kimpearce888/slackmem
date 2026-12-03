@@ -291,6 +291,16 @@ pub async fn sync_channel_history(
 /// `conversations.replies` (the first payload message is the thread
 /// parent per Slack convention and is skipped on upsert duplication),
 /// then mark the queue entry done. Same pacing, same checkpoints.
+/// Outcome of draining the thread-sync queue: how many threads were
+/// drained plus, per channel, the ingested reply rowids. P1-4 fix: the
+/// module uses this to publish `MessagesIngested` — without it the
+/// chunker never rebuilt thread chunks from fetched replies, so thread
+/// aggregates stayed root-only and search/extraction missed reply content.
+pub struct ThreadDrainStats {
+    pub drained: u64,
+    pub ingested: Vec<(String, Vec<i64>)>,
+}
+
 pub async fn drain_thread_queue(
     repository: &SlackRepository<'_>,
     limiter: &RateLimiter,
@@ -298,10 +308,11 @@ pub async fn drain_thread_queue(
     workspace_id: &str,
     max_threads: u32,
     paused: &std::sync::atomic::AtomicBool,
-) -> Result<u64, BackfillError> {
+) -> Result<ThreadDrainStats, BackfillError> {
     use std::sync::atomic::Ordering;
     let queue = repository.pending_threads(workspace_id)?;
     let mut drained = 0u64;
+    let mut ingested: Vec<(String, Vec<i64>)> = Vec::new();
 
     for (channel_id, thread_ts) in queue.into_iter().take(max_threads as usize) {
         if paused.load(Ordering::Relaxed) {
@@ -331,7 +342,11 @@ pub async fn drain_thread_queue(
             .await?;
             // Slack includes the parent as the first reply row; the
             // idempotent upsert makes the duplicate harmless.
-            repository.upsert_messages(workspace_id, &channel_id, &page.messages)?;
+            let reply_rowids =
+                repository.upsert_messages(workspace_id, &channel_id, &page.messages)?;
+            if !reply_rowids.is_empty() {
+                ingested.push((channel_id.clone(), reply_rowids));
+            }
             cursor = next_cursor_of(&page);
             if !page.has_more {
                 break;
@@ -340,7 +355,7 @@ pub async fn drain_thread_queue(
         repository.mark_thread_done(workspace_id, &channel_id, &thread_ts)?;
         drained += 1;
     }
-    Ok(drained)
+    Ok(ThreadDrainStats { drained, ingested })
 }
 
 /// Paginate `users.list` into the users table (mention-map source).
@@ -614,7 +629,14 @@ mod tests {
             drain_thread_queue(&repository, &limiter, &transport, WS, 10, &paused)
                 .await
                 .expect("drain");
-        assert_eq!(drained, 1);
+        assert_eq!(drained.drained, 1);
+        assert!(
+            drained
+                .ingested
+                .iter()
+                .any(|(channel, rowids)| channel == "C01PLAT01" && rowids.len() >= 5),
+            "reply ingest must be reported per channel for the ingest event"
+        );
 
         // Replies fixture: 6 rows (parent duplicate is idempotent) → the
         // 5 NEW reply rows join history's 6: 11 total.
