@@ -1,0 +1,38 @@
+//! QA helper (not packaged): ensure the workspaces row exists in the
+//! SQLCipher memory DB. The import path never calls upsert_workspace
+//! (found during QA), which leaves Ask permanently gated; scenarios
+//! seed the row directly to exercise the rest of the chain.
+//! Usage: seed_workspace [workspace_id] [name]
+use rusqlite::Connection;
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let ws_id = args.next().unwrap_or_else(|| "T08ACME99".into());
+    let name = args.next().unwrap_or_else(|| "Acme".into());
+    let data_dir = std::env::var("SLACKMEM_DATA_DIR")
+        .unwrap_or_else(|_| "qa_artifacts/sandbox/data/slackmem".into());
+    let db_path = format!("{data_dir}/memory.db");
+    let key = std::fs::read_to_string(format!("{data_dir}/db_master_key.hex"))
+        .expect("db_master_key.hex")
+        .trim()
+        .to_string();
+
+    let mut conn = Connection::open(&db_path).expect("open memory.db");
+    conn.execute_batch(&format!("PRAGMA key = \"x'{key}'\";"))
+        .expect("PRAGMA key");
+    conn.execute_batch("SELECT count(*) FROM sqlite_master;") // force decrypt
+        .expect("decrypt check");
+    let existing: i64 = conn
+        .query_row("SELECT COUNT(*) FROM workspaces", [], |r| r.get(0))
+        .expect("count workspaces");
+    if existing == 0 {
+        conn.execute(
+            "INSERT INTO workspaces (id, name, team_url) VALUES (?1, ?2, NULL)",
+            rusqlite::params![ws_id, name],
+        )
+        .expect("insert workspace");
+        println!("SEEDED workspace {ws_id}");
+    } else {
+        println!("workspaces already populated ({existing})");
+    }
+}

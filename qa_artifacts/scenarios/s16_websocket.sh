@@ -38,11 +38,11 @@ sleep 15
 
 # The live message (post-edit text) is searchable.
 "${D[@]}" click "Search"; sleep 2
-"${D[@]}" settext "Search… e.g." "soak-test"; sleep 4
+"${D[@]}" typeat 705 178 "soak-test"; sleep 4
 "${D[@]}" text "soak-test" \
   && qa_results.sh add "16.live-edit-indexed" pass "message_changed reflected in search" \
   || qa_results.sh add "16.live-edit-indexed" fail "edit not indexed"
-"${D[@]}" settext "Search… e.g." "Tacos"; sleep 4
+"${D[@]}" typeat 705 178 "Tacos"; sleep 4
 if "${D[@]}" text "Tacos at noon" 2>/dev/null; then
   qa_results.sh add "16.deletion-removed" fail "deleted message still searchable"
 else

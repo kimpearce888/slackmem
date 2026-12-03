@@ -5,7 +5,7 @@ source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
 D=("$SYS_PY" "$PYDRIVE")
 
 "${D[@]}" click "Ask"; sleep 2
-"${D[@]}" settext "Ask about your Slack memory" "Who owns the Postgres 17 runbook?"
+"${D[@]}" typeat 660 176 "Who owns the Postgres 17 runbook?"
 sleep 1
 "${D[@]}" click "Ask" >/dev/null 2>&1 || "$SYS_PY" "$PYDRIVE" key Return
 sleep 8
@@ -17,7 +17,7 @@ sleep 8
 
 # Search keeps working (lexical pipeline needs no LLM).
 "${D[@]}" click "Search"; sleep 2
-"${D[@]}" settext "Search… e.g." "ENG-402"; sleep 4
+"${D[@]}" typeat 705 178 "ENG-402"; sleep 4
 "${D[@]}" text "Inspect thread" \
   && qa_results.sh add "15.search-works" pass "search unaffected offline" \
   || qa_results.sh add "15.search-works" fail "search broken offline"

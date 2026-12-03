@@ -5,7 +5,7 @@ source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
 D=("$SYS_PY" "$PYDRIVE")
 
 "${D[@]}" click "Search"; sleep 2
-"${D[@]}" settext "Search… e.g." "ENG-402"; sleep 4
+"${D[@]}" typeat 705 178 "ENG-402"; sleep 4
 "${D[@]}" click "Inspect thread"; sleep 3
 
 "${D[@]}" text "Thread Inspector" \

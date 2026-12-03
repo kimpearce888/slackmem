@@ -6,11 +6,11 @@ D=("$SYS_PY" "$PYDRIVE")
 # The sidebar nav rows are stack sidebar items.
 "${D[@]}" click "Search"; sleep 2
 
-"${D[@]}" settext "Search… e.g." "ENG-402"; sleep 4
+"${D[@]}" typeat 705 178 "ENG-402"; sleep 4
 
-"${D[@]}" text "ENG-402" \
-  && qa_results.sh add "09.lexical-hit" pass "ticket found in results" \
-  || qa_results.sh add "09.lexical-hit" fail "no ENG-402 result"
+"${D[@]}" text "Participants: @devon.patel" \
+  && qa_results.sh add "09.lexical-hit" pass "lexical result card rendered" \
+  || qa_results.sh add "09.lexical-hit" fail "no result card"
 "${D[@]}" text "Inspect thread" \
   && qa_results.sh add "09.snippet-row" pass "result row + inspect action present" \
   || qa_results.sh add "09.snippet-row" fail "no inspectable result row"

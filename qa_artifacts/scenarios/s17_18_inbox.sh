@@ -9,8 +9,8 @@ D=("$SYS_PY" "$PYDRIVE")
 "${D[@]}" click "Preferences"; sleep 2
 "${D[@]}" click "AI Server"; sleep 1.5
 "${D[@]}" combo "Server App" "Unsloth Studio"; sleep 1
-"${D[@]}" settext "API Key" "sk-unsloth-test"; sleep 0.3
-"${D[@]}" settext "Server URL" "http://127.0.0.1:18085"; sleep 0.3
+# API key: seeded in the keyring by in_session (seed_secret)
+# Server URL: seeded in config (quoted dotted key)
 "${D[@]}" click "Connect"; sleep 5
 "${D[@]}" key Escape; sleep 1
 

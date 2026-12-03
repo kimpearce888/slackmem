@@ -35,6 +35,13 @@ if [[ -x "$SEED_BIN" ]]; then
     "$SEED_BIN" llm_api_key:unsloth_studio sk-unsloth-test >/dev/null 2>&1 || true
 fi
 
+# 1c. Ensure the workspaces row exists: the import path never calls
+# upsert_workspace (QA-found bug), which gates Ask forever.
+SEED_WS="$REPO/target/release/examples/seed_workspace"
+if [[ -x "$SEED_WS" ]]; then
+    (cd "$REPO" && "$SEED_WS") >/dev/null 2>&1 || true
+fi
+
 # 2. Accessibility bus, fully manual: the sysroot's bus-launcher binary
 #    hardcodes a compile-time conf prefix that does not exist on this
 #    host, so we run the bus + registryd ourselves and publish the
@@ -54,7 +61,7 @@ sleep 1
 # 3. Mock server suite.
 MOCK_FLAGS="--slack --ws"
 [[ $NO_LLM -eq 0 ]] && MOCK_FLAGS="$MOCK_FLAGS --ollama --lmstudio --unsloth"
-python3 "$MOCKS/mock_servers.py" $MOCK_FLAGS >/tmp/mocks.log 2>&1 &
+"$PYVENV" "$MOCKS/mock_servers.py" $MOCK_FLAGS >/tmp/mocks.log 2>&1 &
 sleep 1.5
 
 # 4. The app (INSTALLED binary by default; QA_APP_BIN overrides).

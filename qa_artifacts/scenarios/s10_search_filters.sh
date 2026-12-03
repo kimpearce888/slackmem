@@ -4,7 +4,7 @@ source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
 D=("$SYS_PY" "$PYDRIVE")
 
 "${D[@]}" click "Search"; sleep 2
-"${D[@]}" settext "Search… e.g." "#eng-platform database upgrade failover risk"
+"${D[@]}" typeat 705 178 "#eng-platform database upgrade failover risk"
 sleep 5
 
 "${D[@]}" text "# eng-platform" \

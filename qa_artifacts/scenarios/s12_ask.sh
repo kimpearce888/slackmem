@@ -4,20 +4,16 @@
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
 D=("$SYS_PY" "$PYDRIVE")
 
-# --- setup: connect Unsloth (keyring is session-local) ---------------
-"${D[@]}" click "Preferences"; sleep 2
-"${D[@]}" click "AI Server"; sleep 1.5
-"${D[@]}" combo "Server App" "Unsloth Studio"; sleep 1
-"${D[@]}" settext "API Key" "sk-unsloth-test"; sleep 0.3
-"${D[@]}" settext "Server URL" "http://127.0.0.1:18085"; sleep 0.3
-"${D[@]}" click "Connect"; sleep 6
-"${D[@]}" key Escape; sleep 1.5
+# --- setup: provider comes from config (unsloth_studio active_preset,
+# Bearer seeded in the keyring). Preferences must NOT be opened: the
+# prefs bind race re-persists active_preset=custom_openai (QA-found
+# bug), which would point the ask at 127.0.0.1:8080.
 
 # --- 12: grounded streaming ask ---------------------------------------
 "${D[@]}" click "Ask"; sleep 2
-"${D[@]}" settext "Ask about your Slack memory" "Why did we decide to stay on Postgres 16 and who owns the runbook?"
-sleep 1
-"${D[@]}" click "Ask" >/dev/null 2>&1 || "$SYS_PY" "$PYDRIVE" key Return
+# Query must hit indexed content (ws-trigger runbook msg + cache
+# rollout msgs) so the mock's canned [M1]/[M2] citations validate.
+"${D[@]}" typeat 660 176 "What is the PG 17 runbook status and the eng-platform rollout?"
 sleep 12
 "${D[@]}" text "Postgres 16" \
   && qa_results.sh add "12.grounded-answer" pass "streaming answer completed" \
@@ -47,9 +43,7 @@ print('ok' if (ok and oll) else 'bad')")" == ok ]] \
 sleep 1.5
 
 # --- 14: abstention guard ---------------------------------------------
-"${D[@]}" settext "Ask about your Slack memory" "What did we decide about migrating to Kubernetes on Azure?"
-sleep 1
-"${D[@]}" click "Ask" >/dev/null 2>&1 || true
+"${D[@]}" typeat 660 176 "What did we decide about migrating to Kubernetes on Azure?"
 sleep 10
 "${D[@]}" text "abstaining" \
   && qa_results.sh add "14.abstention" pass "abstention without fabricated citations" \
