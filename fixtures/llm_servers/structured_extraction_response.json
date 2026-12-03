@@ -7,7 +7,8 @@
       "owner_user_id": "U01ALEX01",
       "confidence": 0.96,
       "evidence_message_ts": [
-        "1760438400.000100"
+        "1760440500.000130",
+        "1760441400.000140"
       ],
       "quote_snippet": "let's stay on Postgres 16 through Q4 freeze and schedule the PG 17 upgrade window for January 18"
     },
@@ -18,7 +19,7 @@
       "owner_user_id": "U03DEVON3",
       "confidence": 0.94,
       "evidence_message_ts": [
-        "1760438400.000100"
+        "1760441400.000140"
       ],
       "quote_snippet": "Action item for @devon.patel: publish the Q1 PG 17 runbook and staging soak-test checklist by Friday."
     },
@@ -29,7 +30,7 @@
       "owner_user_id": null,
       "confidence": 0.91,
       "evidence_message_ts": [
-        "1760438400.000100"
+        "1760439000.000110"
       ],
       "quote_snippet": "ledger-sync hit a WAL decoder regression on PG 17 in staging"
     },
@@ -40,7 +41,7 @@
       "owner_user_id": null,
       "confidence": 0.89,
       "evidence_message_ts": [
-        "1760438400.000100"
+        "1760442300.000150"
       ],
       "quote_snippet": "do we also want to migrate read replicas to Graviton4 instances during the same maintenance window"
     },
@@ -51,7 +52,7 @@
       "owner_user_id": null,
       "confidence": 0.48,
       "evidence_message_ts": [
-        "1760438400.000100"
+        "1760439600.000120"
       ],
       "quote_snippet": "just documenting the staging noise"
     }

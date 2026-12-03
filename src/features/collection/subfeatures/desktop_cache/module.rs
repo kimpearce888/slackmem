@@ -405,6 +405,15 @@ mod tests {
         let mut module = DesktopCacheModule::new();
         module.init(&ctx).await.expect("init");
 
+        // P1-3: the import refuses to run without a workspace to attribute
+        // messages to, so seed one first (mirrors a signed-in user).
+        {
+            let seed_host = module.database_host().expect("host");
+            crate::features::collection::shared::repo::SlackRepository::new(&seed_host)
+                .upsert_workspace("T08ACME99", "Acme Inc", None)
+                .expect("seed workspace");
+        }
+
         let summary = module.import(&root.join("home")).await.expect("import");
         assert_eq!(summary.messages, 2, "both records ingested");
 
@@ -413,12 +422,12 @@ mod tests {
         let repository =
             crate::features::collection::shared::repo::SlackRepository::new(&host);
         assert_eq!(
-            repository.message_count("desktop_cache", "imported").expect("count"),
+            repository.message_count("T08ACME99", "imported").expect("count"),
             2
         );
         assert!(
             repository
-                .message_text("desktop_cache", "imported", "1760440500.000200")
+                .message_text("T08ACME99", "imported", "1760440500.000200")
                 .expect("read")
                 .expect("present")
                 .contains("offline import one")
