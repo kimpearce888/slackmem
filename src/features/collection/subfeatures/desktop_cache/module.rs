@@ -66,9 +66,9 @@ impl DesktopCacheModule {
     /// they carry (the cache rows carry their own channel ids when
     /// present; unknown ones land under `imported`).
     /// First/last ts of the batch for the sync-checkpoint span.
-    fn message_span(messages: &[SlackMessage]) -> Option<(&str, &str)> {
-        let first = messages.first().map(|m| m.ts.as_str())?;
-        let last = messages.last().map(|m| m.ts.as_str())?;
+    fn message_span(messages: &[SlackMessage]) -> Option<(String, String)> {
+        let first = messages.first().map(|m| m.ts.clone())?;
+        let last = messages.last().map(|m| m.ts.clone())?;
         Some((first, last))
     }
 
@@ -165,8 +165,8 @@ impl DesktopCacheModule {
                     &workspace_id,
                     &primary_channel,
                     "cache_import",
-                    Some(first),
-                    Some(last),
+                    Some(first.as_str()),
+                    Some(last.as_str()),
                     None,
                 )
                 .map_err(|err| ModuleError::Init(err.to_string()))?;
