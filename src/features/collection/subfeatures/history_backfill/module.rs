@@ -289,7 +289,30 @@ impl HistoryBackfillModule {
         .await
         .map_err(|err| ModuleError::Init(err.to_string()))?;
 
-        for channel_id in self.enabled_channels() {
+        // P1-7: a channel absent from the `channel_sync` config defaults to
+        // ENABLED. Previously the selection was the config map alone, so a
+        // config that only recorded muted channels (the common case — the
+        // UI writes an entry when the user mutes one) selected nothing and
+        // the backfill fetched zero history forever.
+        let muted: std::collections::HashSet<String> = self
+            .channel_sync
+            .lock()
+            .expect("channel lock")
+            .iter()
+            .filter(|(_, on)| !*on)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let discovered = repository.list_channels().unwrap_or_default();
+        let selection: Vec<String> = if discovered.is_empty() {
+            self.enabled_channels()
+        } else {
+            discovered
+                .into_iter()
+                .map(|(id, _)| id)
+                .filter(|id| !muted.contains(id.as_str()))
+                .collect()
+        };
+        for channel_id in selection {
             let outcome = sync_channel_history(
                 &repository,
                 &limiter,
