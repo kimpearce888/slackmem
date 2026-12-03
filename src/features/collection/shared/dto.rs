@@ -44,6 +44,11 @@ pub struct SlackMessage {
     /// True when the realtime `message_deleted` event tombstones this row.
     #[serde(default)]
     pub is_deleted: bool,
+    /// Channel id (`C…`) when the source record carries one (QA finding:
+    /// the desktop-cache importer used to lump every message under a
+    /// placeholder channel because this field did not exist).
+    #[serde(default)]
+    pub channel: Option<String>,
 }
 
 /// `edited` stamp (`{"user": "U…", "ts": "…"}`).

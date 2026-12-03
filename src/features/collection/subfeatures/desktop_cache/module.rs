@@ -37,6 +37,14 @@ pub struct ImportSummary {
 
 /// The local cache importer subfeature module.
 #[derive(Clone)]
+
+/// First/last ts of the batch for the sync-checkpoint span.
+fn message_span(messages: &[SlackMessage]) -> Option<(&str, &str)> {
+    let first = messages.first().map(|m| m.ts.as_str())?;
+    let last = messages.last().map(|m| m.ts.as_str())?;
+    Some((first, last))
+}
+
 pub struct DesktopCacheModule {
     /// Composition-root DatabaseHost slot (P2-01 pipeline fills it).
     database_host_slot: Arc<std::sync::OnceLock<Arc<DatabaseHost>>>,
@@ -95,24 +103,77 @@ impl DesktopCacheModule {
         // surrounding context; the canonical importer treats each decoded
         // page under the synthetic `desktop-cache` channel bucket keyed by
         // (workspace, channel) from the record when present.
+        // P1-3 fix: attribute imported messages to the user's real
+        // workspace. The literal "desktop_cache"/"imported" scope stranded
+        // every import outside all workspace-scoped consumers (extraction
+        // evidence, scoped search, timelines). With no known workspace the
+        // import refuses instead of orphaning data.
+        let workspace_id = host
+            .with_connection(|connection| {
+                connection.query_row(
+                    "SELECT id FROM workspaces ORDER BY rowid LIMIT 1",
+                    [],
+                    |row| row.get::<_, String>(0),
+                )
+            })
+            .map_err(|_| {
+                ModuleError::Init(
+                    "no workspace to attribute imported messages to; sign in or backfill first"
+                        .into(),
+                )
+            })?;
+
+        // Group by the record's channel (fallback: a single "imported"
+        // channel) and make sure the channel rows exist before the message
+        // upserts reference them.
+        let mut batches: std::collections::BTreeMap<String, Vec<SlackMessage>> =
+            std::collections::BTreeMap::new();
+        for message in messages {
+            let channel = message
+                .channel
+                .clone()
+                .unwrap_or_else(|| "imported".to_string());
+            batches.entry(channel).or_default().push(message);
+        }
+
         let repository = crate::features::collection::shared::repo::SlackRepository::new(&host);
-        let touched = repository
-            .upsert_messages("desktop_cache", "imported", &messages)
+        let mut touched = Vec::new();
+        for (channel_id, batch) in &batches {
+            host.with_connection(|connection| {
+                connection.execute(
+                    "INSERT OR IGNORE INTO channels (workspace_id, id, name)
+                     VALUES (?1, ?2, ?2)",
+                    rusqlite::params![workspace_id, channel_id],
+                )
+            })
             .map_err(|err| ModuleError::Init(err.to_string()))?;
-        repository
-            .save_sync_checkpoint(
-                "desktop_cache",
-                "imported",
-                "cache_import",
-                messages.first().map(|message| message.ts.as_str()),
-                messages.last().map(|message| message.ts.as_str()),
-                None,
-            )
-            .map_err(|err| ModuleError::Init(err.to_string()))?;
+            touched.extend(
+                repository
+                    .upsert_messages(&workspace_id, channel_id, batch)
+                    .map_err(|err| ModuleError::Init(err.to_string()))?,
+            );
+        }
+        let primary_channel = batches
+            .keys()
+            .next()
+            .cloned()
+            .unwrap_or_else(|| "imported".into());
+        if let Some((first, last)) = message_span(&messages) {
+            repository
+                .save_sync_checkpoint(
+                    &workspace_id,
+                    &primary_channel,
+                    "cache_import",
+                    Some(first),
+                    Some(last),
+                    None,
+                )
+                .map_err(|err| ModuleError::Init(err.to_string()))?;
+        }
 
         if !messages.is_empty() {
             self.events.publish(AppEvent::from(CollectionEvent::MessagesIngested {
-                channel_id: "imported".to_string(),
+                channel_id: primary_channel,
                 message_ids: touched,
             }));
         }
