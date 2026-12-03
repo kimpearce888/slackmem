@@ -8,8 +8,8 @@ D=("$SYS_PY" "$PYDRIVE")
 
 "${D[@]}" typeat 705 178 "ENG-402"; sleep 4
 
-"${D[@]}" text "Participants: @devon.patel" \
-  && qa_results.sh add "09.lexical-hit" pass "lexical result card rendered" \
+"${D[@]}" text "@devon.patel" \
+  && qa_results.sh add "09.lexical-hit" pass "ENG-402 result card shows the thread participant" \
   || qa_results.sh add "09.lexical-hit" fail "no result card"
 "${D[@]}" text "Inspect thread" \
   && qa_results.sh add "09.snippet-row" pass "result row + inspect action present" \

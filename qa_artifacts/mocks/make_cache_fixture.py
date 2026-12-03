@@ -18,35 +18,35 @@ BLOCK_SIZE = 32768
 # Realistic eng-org chatter incl. the ticket + decisions the QA matrix
 # probes for. Timestamps are 2025-10-14 (long settled by 2026-12).
 RECORDS = [
-    {"type": "message", "ts": "1760440500.000100", "user": "U01ALEX01",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760440500.000100", "user": "U01ALEX01",
      "text": "Ticket ENG-402: billing cluster failover drill failed on "
              "the replica promotion step. Postmortem draft in thread."},
-    {"type": "message", "ts": "1760441400.000110", "user": "U02PRIYA2",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760441400.000110", "thread_ts": "1760440500.000100", "user": "U02PRIYA2",
      "text": "Should we upgrade our primary billing cluster to Postgres "
              "17 before the Q4 freeze, or stay on Postgres 16 until "
              "January? Tagging @kenji.tanaka and @devon.patel."},
-    {"type": "message", "ts": "1760442300.000120", "user": "U04KENJI4",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760442300.000120", "thread_ts": "1760440500.000100", "user": "U04KENJI4",
      "text": "Decision: stay on Postgres 16 through the Q4 freeze. The "
              "17 upgrade carries a billing regression risk we do not "
              "want inside the freeze window."},
-    {"type": "message", "ts": "1760443200.000130", "user": "U03DEVON3",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760443200.000130", "thread_ts": "1760440500.000100", "user": "U03DEVON3",
      "text": "Action item: @devon.patel owns the Postgres 17 upgrade "
              "runbook and will publish it before January."},
-    {"type": "message", "ts": "1760444100.000140", "user": "U02PRIYA2",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760444100.000140", "thread_ts": "1760440500.000100", "user": "U02PRIYA2",
      "text": "Risk noted: the replica promotion path still uses the old "
              "heartbeat interval; failover may exceed the 30s SLO."},
-    {"type": "message", "ts": "1760445000.000150", "user": "U04KENJI4",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760445000.000150", "thread_ts": "1760440500.000100", "user": "U04KENJI4",
      "text": "Open question: do we need a second failover drill before "
              "the freeze, or is the January window enough?"},
-    {"type": "message", "ts": "1760450000.000200", "user": "U05MEERA5",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760450000.000200", "user": "U05MEERA5",
      "text": "Decision: replace the session cache tier Memcached with "
              "Valkey 8 next sprint; the vendor fork is dropping "
              "memcached support."},
-    {"type": "message", "ts": "1760450900.000210", "user": "U01ALEX01",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760450900.000210", "user": "U01ALEX01",
      "text": "Superseding earlier note: we keep Memcached until Valkey "
              "8 clears staging. Valkey 8 is the chosen target, "
              "Memcached is retired."},
-    {"type": "message", "ts": "1760460000.000300", "user": "U06TOM6",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760460000.000300", "user": "U06TOM6",
      "text": "lunch order thread? pizza again — casual chatter, nothing "
              "to extract here honestly lol"},
 ]
