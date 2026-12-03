@@ -201,6 +201,42 @@ impl ChunkerService {
         self.index_channel(workspace_id, &channel_id)
     }
 
+    /// P1-5 startup reconciliation: re-index every channel whose messages
+    /// are not fully covered by `chunk_messages`. Historical state — e.g.
+    /// replies ingested before the ingest-event fix, or chunks lost to a
+    /// crash mid-write — would otherwise stay stale forever, starving
+    /// search, extraction evidence and timelines of reply content.
+    /// Idempotent: `index_channel` rebuilds a channel's chunks wholesale.
+    pub fn catch_up_stale_channels(&self) -> Result<Vec<(String, String)>, ModuleError> {
+        let host = self.host()?;
+        let stale: Vec<(String, String)> = host
+            .with_connection(|connection| {
+                let mut statement = connection.prepare(
+                    "SELECT m.workspace_id, m.channel_id
+                     FROM messages m
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM chunk_messages cm
+                         JOIN chunks c ON c.id = cm.chunk_id
+                         WHERE c.workspace_id = m.workspace_id
+                           AND c.channel_id = m.channel_id
+                           AND cm.message_ts = m.ts
+                     )
+                     GROUP BY m.workspace_id, m.channel_id",
+                )?;
+                let rows = statement
+                    .query_map([], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .map_err(|err| ModuleError::Init(err.to_string()))?;
+        for (workspace_id, channel_id) in &stale {
+            self.index_channel(workspace_id, channel_id)?;
+        }
+        Ok(stale)
+    }
+
     /// Hash helper surfaced for tests (PSD 6.2 SHA-256 dedup).
     pub fn hash_of(header: &str, body: &str) -> String {
         content_hash(header, body)

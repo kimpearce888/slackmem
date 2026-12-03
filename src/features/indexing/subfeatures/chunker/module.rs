@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::core::module_registry::{
     DomainCapability, FeatureModule, ModuleContext, ModuleError, ModuleManifest, ModuleMigration,
@@ -67,6 +67,30 @@ impl FeatureModule for ChunkerModule {
 
     async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
         info!(module = self.manifest().id, "Thread-atomic chunker started");
+        // P1-5: reconcile chunks with the messages table — historical state
+        // (replies ingested before the ingest-event fix, chunks lost to an
+        // interrupted write) must not starve search, evidence and timelines
+        // forever. Best effort: a failed catch-up only logs.
+        if let Some(service) = self.service.as_ref() {
+            match service.catch_up_stale_channels() {
+                Ok(reindexed) if !reindexed.is_empty() => {
+                    for (workspace_id, channel_id) in &reindexed {
+                        info!(
+                            module = self.manifest().id,
+                            workspace_id = %workspace_id,
+                            channel_id = %channel_id,
+                            "catch-up reindexed channel chunks"
+                        );
+                    }
+                }
+                Ok(_) => {}
+                Err(error) => warn!(
+                    module = self.manifest().id,
+                    error = %error,
+                    "chunk catch-up skipped"
+                ),
+            }
+        }
         Ok(())
     }
 
