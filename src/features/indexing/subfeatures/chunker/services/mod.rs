@@ -28,7 +28,9 @@ impl ChunkerService {
         Self { host_slot }
     }
 
-    fn host(&self) -> Result<Arc<DatabaseHost>, ModuleError> {
+    /// Database host accessor (crate-visible so the module can wait for
+    /// provisioning before running the P1-5 catch-up).
+    pub(crate) fn host(&self) -> Result<Arc<DatabaseHost>, ModuleError> {
         self.host_slot
             .get()
             .cloned()
