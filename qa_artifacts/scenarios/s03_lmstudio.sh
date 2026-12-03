@@ -12,11 +12,11 @@ ai_server_page() {
 }
 
 ai_server_page
-"${D[@]}" combo_pick 724 165 1     # LM Studio
+"${D[@]}" combo_pick2 724 165 1 "Server App" "LM Studio"     # LM Studio
 sleep 1
-"${D[@]}" typeat 378 229 "http://127.0.0.1:18084"
+"${D[@]}" true  # URL seeded in config
 sleep 0.5
-"${D[@]}" clickxy 767 440          # Connect
+"${D[@]}" clickvis "Connect"
 sleep 6
 
 "${D[@]}" text "qwen3-14b-instruct" \

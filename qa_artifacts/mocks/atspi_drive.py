@@ -359,6 +359,87 @@ def main():
         time.sleep(0.6)
         print(f"COMBO-PICK row={rx},{ry} idx={idx}")
         sys.exit(0)
+    elif cmd == "clickvis":
+        # a11y click restricted to VISIBLE/SHOWING nodes: the tree holds
+        # duplicates (e.g. the no-provider placeholder Connect button),
+        # and blind find() would do_action the hidden one — a silent noop.
+        name = sys.argv[2]
+        nth = int(sys.argv[3]) if len(sys.argv) > 4 else 0
+        app = find_app(timeout=8.0)
+        matches = []
+        if app is None:
+            print('CLICKVIS no-app'); sys.exit(1)
+        matches = []
+        for _depth, role, node_name, node in walk(app):
+            if node_name != name:
+                continue
+            try:
+                ss = node.get_state_set()
+                if ss.contains(Atspi.StateType.SHOWING) and ss.contains(Atspi.StateType.VISIBLE):
+                    matches.append(node)
+            except Exception:
+                continue
+        if nth >= len(matches):
+            print(f"CLICKVIS {name!r} visible-matches={len(matches)} MISS")
+            sys.exit(1)
+        node = matches[nth]
+        done = False
+        for i in range(node.get_n_actions()):
+            try:
+                if node.do_action(i):
+                    done = True
+                    break
+            except Exception:
+                continue
+        print(f"CLICKVIS {name!r} nth={nth}/{len(matches)} "
+              f"{'OK' if done else 'NO-ACTION'}")
+        sys.exit(0 if done else 2)
+    elif cmd == "combo_pick2":
+        # combo_pick with a11y verification: after picking, walk the tree
+        # for a label named `expected`; retry up to 3 times (popup timing).
+        rx, ry, idx = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+        anchor = sys.argv[5]   # combo row title, e.g. "Server App"
+        expected = sys.argv[6]
+        wid = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--name", "^SlackMem$"],
+            capture_output=True, text=True, timeout=5).stdout.split()
+        if not wid:
+            print("COMBO2-NO-WINDOW"); sys.exit(1)
+        geo = subprocess.run(
+            ["xdotool", "getwindowgeometry", "--shell", wid[0]],
+            capture_output=True, text=True, timeout=5).stdout
+        vals = dict(line.split("=", 1) for line in geo.strip().splitlines()
+                    if "=" in line)
+        X, Y = int(vals["X"]), int(vals["Y"])
+        def _click(dx, dy):
+            subprocess.run(["xdotool", "mousemove", str(X+dx), str(Y+dy),
+                            "click", "1"], capture_output=True, timeout=5)
+        def _selected():
+            # Exact-name match over the whole app: the combo row renders
+            # its selected value as a label named exactly like the item.
+            # (The no-provider subtitle is a long sentence, never an
+            # exact match, so it cannot false-positive.)
+            app = find_app(timeout=4.0)
+            if app is None:
+                return False
+            for _depth, _role, name, _node in walk(app):
+                if name == expected:
+                    return True
+            return False
+        ok = _selected()  # may already be selected
+        for attempt in range(3):
+            if ok:
+                break
+            _click(585, 300)   # neutral point closes any stray popup
+            time.sleep(0.5)
+            _click(rx, ry)
+            time.sleep(1.3)
+            _click(rx + 90, ry + 46 + 37 * idx)
+            time.sleep(1.0)
+            ok = _selected()
+        print(f"COMBO2 row={rx},{ry} idx={idx} "
+              f"expected={expected!r} {'OK' if ok else 'FAIL'}")
+        sys.exit(0 if ok else 2)
     elif cmd == "wheely":
         # Scroll the page under (dx,dy) by N wheel clicks (5=down,4=up).
         dx, dy, n, down = (int(sys.argv[2]), int(sys.argv[3]),

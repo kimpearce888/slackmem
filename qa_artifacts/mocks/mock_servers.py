@@ -183,6 +183,7 @@ class OllamaHandler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/tags":
             body = fixture("llm_servers/ollama_tags.json")
+            protocol_log("ollama", "GET /api/tags", True, self.path[:120])
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

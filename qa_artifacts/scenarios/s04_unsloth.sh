@@ -12,7 +12,7 @@ ai_server_page() {
 }
 
 ai_server_page
-"${D[@]}" combo_pick 724 165 3     # Unsloth Studio
+"${D[@]}" combo_pick2 724 165 3 "Server App" "Unsloth Studio"     # Unsloth Studio
 sleep 1
 
 # The API key row must be REQUIRED for this preset.
@@ -21,9 +21,9 @@ sleep 1
   || qa_results.sh add "04.apikey-required" fail "API Key row not required"
 "${D[@]}" typeat 332 275 "sk-unsloth-test"
 sleep 0.5
-"${D[@]}" typeat 378 229 "http://127.0.0.1:18085"
+"${D[@]}" true  # URL seeded in config
 sleep 0.5
-"${D[@]}" clickxy 767 440          # Connect
+"${D[@]}" clickvis "Connect"
 sleep 6
 
 "${D[@]}" text "models ·" \

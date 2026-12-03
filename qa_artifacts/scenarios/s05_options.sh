@@ -13,9 +13,9 @@ ai_server_page() {
 }
 
 ai_server_page
-"${D[@]}" combo_pick 758 574 1     # Answer Style: balanced
+"${D[@]}" combo_pick2 758 574 1 "Answer Style" "balanced"     # Answer Style: balanced
 sleep 1
-"${D[@]}" combo_pick 748 629 2     # Memory Window: large_32k
+"${D[@]}" combo_pick2 748 629 2 "Memory Window" "large_32k"     # Memory Window: large_32k
 sleep 1
 "${D[@]}" text "Request timeout (s)" \
   && qa_results.sh add "05.advanced-rows" pass "timeout/advanced rows present" \

@@ -12,11 +12,11 @@ ai_server_page() {
 }
 
 ai_server_page
-"${D[@]}" combo_pick 724 165 2     # Ollama
+"${D[@]}" combo_pick2 724 165 2 "Server App" "Ollama"     # Ollama
 sleep 1
-"${D[@]}" typeat 378 229 "http://127.0.0.1:18083"
+"${D[@]}" true  # URL seeded in config (synthetic Return cannot commit AdwEntryRow)
 sleep 0.5
-"${D[@]}" clickxy 767 440          # Connect
+"${D[@]}" clickvis "Connect"
 sleep 6
 
 if "${D[@]}" text "2 models"; then
