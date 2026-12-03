@@ -19,13 +19,14 @@ sleep 0.5
 "${D[@]}" clickvis "Connect"
 sleep 6
 
+"${D[@]}" clickxy 767 321; sleep 1.2   # open Model picker dropdown
 "${D[@]}" text "qwen3-14b-instruct" \
   && qa_results.sh add "03.lmstudio-model" pass "qwen3-14b-instruct loaded" \
   || qa_results.sh add "03.lmstudio-model" fail "LM Studio model missing"
 [[ "$(python3 -c "
 import json,pathlib
 log=json.loads(pathlib.Path('$SANDBOX/protocol_log.json').read_text())
-print(any(r['protocol']=='lmstudio' and '/v1/models' in r.get('detail','') and r['ok'] for r in log))")" == True ]] \
+print(any(r['protocol']=='lmstudio' and '/v1/models' in r.get('check','') and r['ok'] for r in log))")" == True ]] \
   && qa_results.sh add "03.lmstudio-protocol" pass "/api/v1/models + SSE seen" \
   || qa_results.sh add "03.lmstudio-protocol" fail "no LM Studio protocol log"
 

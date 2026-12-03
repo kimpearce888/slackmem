@@ -29,6 +29,16 @@ sleep 6
 "${D[@]}" text "models ·" \
   && qa_results.sh add "04.unsloth-connect" pass "connected + models loaded" \
   || qa_results.sh add "04.unsloth-connect" fail "unsloth connect failed"
+# Drive a real chat through Ask so the provider POSTs to the mock:
+# the enable_tools:false gate is a chat-payload protocol check.
+"${D[@]}" click "Ask"; sleep 2
+# Entries expose no Text/EditableText interface on this bridge, so fill
+# via pixel typeat; the entry Y depends on the no-index banner.
+# The no-index banner label is invisible to a11y; it is always present
+# until a full Slack sync completes, so use the banner layout coords.
+QY=206
+"${D[@]}" typeat 660 $QY "What did we decide about budgets?"; sleep 0.5
+"${D[@]}" clickxy 1033 $QY; sleep 6
 [[ "$(python3 -c "
 import json,pathlib
 log=json.loads(pathlib.Path('$SANDBOX/protocol_log.json').read_text())

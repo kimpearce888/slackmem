@@ -28,6 +28,13 @@ for _ in $(seq 1 20); do
     sleep 0.5
 done
 
+# 1b. Seed the Unsloth Bearer: UI typing cannot commit an AdwEntryRow
+# apply (synthetic Return), so scenarios pre-seed the Secret Service.
+SEED_BIN="$REPO/target/release/examples/seed_secret"
+if [[ -x "$SEED_BIN" ]]; then
+    "$SEED_BIN" llm_api_key:unsloth_studio sk-unsloth-test >/dev/null 2>&1 || true
+fi
+
 # 2. Accessibility bus, fully manual: the sysroot's bus-launcher binary
 #    hardcodes a compile-time conf prefix that does not exist on this
 #    host, so we run the bus + registryd ourselves and publish the

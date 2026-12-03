@@ -24,11 +24,13 @@ if "${D[@]}" text "2 models"; then
 else
   qa_results.sh add "02.ollama-connect" fail "no model count after connect"
 fi
+"${D[@]}" clickxy 767 321; sleep 1.2   # open Model picker dropdown
 if "${D[@]}" text "qwen3:8b"; then
   qa_results.sh add "02.ollama-models" pass "qwen3:8b listed"
 else
   qa_results.sh add "02.ollama-models" fail "qwen3:8b missing"
 fi
+"${D[@]}" clickxy 585 520; sleep 0.8   # close dropdown
 # Protocol proof: the mock logged /api/tags + /api/show
 python3 - <<'PY'
 import json, pathlib

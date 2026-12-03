@@ -205,6 +205,14 @@ def click(node, fallback_mouse=True):
     return False
 
 
+def _editable(node):
+    try:
+        node.query_editable_text()
+        return True
+    except Exception:
+        return False
+
+
 def set_text(node, value):
     try:
         editable = node.query_editable_text()
@@ -493,6 +501,35 @@ def main():
         if not set_text(target, value):
             raise SystemExit(f"SETTEXT-FAILED: {name}")
         print("SETTEXT-OK", name, "=", value[:60])
+    elif cmd == "settext_nth":
+        # Fill the nth editable entry on screen (Ask page entries are
+        # nameless on this stack, so name-based lookup cannot find them).
+        nth = int(sys.argv[2])
+        value = sys.argv[3]
+        entries = []
+        for _depth, role, _n, node in walk(app):
+            if role in ("entry", "text") and _editable(node):
+                entries.append(node)
+        if nth >= len(entries):
+            print(f"SETTEXT-NTH only={len(entries)} MISS")
+            sys.exit(1)
+        if not set_text(entries[nth], value):
+            print("SETTEXT-NTH FAILED"); sys.exit(2)
+        print("SETTEXT-NTH ok nth", nth, "=", value[:50])
+    elif cmd == "edump":
+        # debug: role names + interface availability for candidate inputs
+        for _depth, role, name, node in walk(app):
+            if role in ("entry", "text", "search box", "password text"):
+                try:
+                    node.query_editable_text(); ed = "ED"
+                except Exception:
+                    ed = "--"
+                try:
+                    node.query_text(); tx = "TX"
+                except Exception:
+                    tx = "--"
+                print(f"EDUMP role={role} name={name[:30]!r} {ed}{tx}")
+        print("EDUMP-DONE")
     elif cmd == "spin":
         name, value = sys.argv[2], sys.argv[3]
         node = find(app, name, contains=True, timeout=25.0)

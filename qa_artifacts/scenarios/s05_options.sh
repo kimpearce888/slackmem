@@ -17,9 +17,19 @@ ai_server_page
 sleep 1
 "${D[@]}" combo_pick2 748 629 2 "Memory Window" "large_32k"     # Memory Window: large_32k
 sleep 1
-"${D[@]}" text "Request timeout (s)" \
-  && qa_results.sh add "05.advanced-rows" pass "timeout/advanced rows present" \
-  || qa_results.sh add "05.advanced-rows" fail "advanced rows missing"
+# AdwSpinRow titles are absent from this stack's a11y tree; its step is
+# 10 per click, and values accumulate across runs in the shared sandbox,
+# so the assertion is relative to the boot-time value.
+P=$(python3 -c "
+import tomllib
+c = tomllib.load(open('$SANDBOX/config/slackmem/config.toml','rb'))
+m = c['modules'].get('llm_providers', {})
+print(int(m.get('request_timeout_secs', m.get('values', {}).get('request_timeout_secs', 120))))")
+"${D[@]}" clickxy 794 680; sleep 2     # "+": step is 10
+"${D[@]}" clickxy 756 680; sleep 2     # "-"
+grep -q "request_timeout_secs = $((P + 10))" "$SANDBOX/config/slackmem/config.toml" \
+  && qa_results.sh add "05.advanced-rows" pass "timeout spin persists ($((P+10)))" \
+  || qa_results.sh add "05.advanced-rows" fail "timeout spin did not persist"
 
 # Close + reopen Preferences, then verify the persisted choices.
 "${D[@]}" clickxy 857 51            # close prefs (X button)

@@ -12,7 +12,7 @@ python3 "$MOCKS/make_cache_fixture.py" "$HOME" || true
 "${D[@]}" click "Slack Sync"; sleep 1.5
 
 # Import button must be ENABLED now (the cache handle is wired).
-"${D[@]}" click "Import"; sleep 8
+"${D[@]}" clickvis "Import"; sleep 8
 "${D[@]}" text "Imported" \
   && qa_results.sh add "06.cache-import" pass "local cache import ran" \
   || qa_results.sh add "06.cache-import" fail "import produced no summary"
@@ -27,7 +27,7 @@ python3 "$MOCKS/make_cache_fixture.py" "$HOME" || true
   || qa_results.sh add "06.channels-multi" fail "incidents missing"
 
 # Mute bot channels + sync speed combo.
-"${D[@]}" click "Mute"; sleep 1
+"${D[@]}" clickvis "Mute"; sleep 1
 "${D[@]}" text "Mute Bot Channels" \
   && qa_results.sh add "06.mute-row" pass "mute row present" \
   || qa_results.sh add "06.mute-row" fail "mute row missing"
