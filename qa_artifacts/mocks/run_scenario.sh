@@ -17,6 +17,11 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$APPBIN" ]] && export QA_APP_BIN="$APPBIN"
 
+# Per-scenario pre-boot hook: <scenario>.preboot.sh runs on the host
+# before the session (e.g. flip config knobs the app reads at boot).
+PREBOOT="${SCENARIO%.sh}.preboot.sh"
+[[ -f "$PREBOOT" ]] && bash "$PREBOOT"
+
 # Screenshot toolchain bootstrap.
 "$PYVENV" -c "import Xlib" 2>/dev/null || "$PYVENV" -m pip install -q python-xlib
 

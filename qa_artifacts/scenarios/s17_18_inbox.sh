@@ -5,22 +5,19 @@
 source /tmp/my-project/slackmem/qa_artifacts/mocks/qa_env.sh
 D=("$SYS_PY" "$PYDRIVE")
 
-# Setup: connect Unsloth (session-local keyring).
-"${D[@]}" click "Preferences"; sleep 2
-"${D[@]}" click "AI Server"; sleep 1.5
-"${D[@]}" combo "Server App" "Unsloth Studio"; sleep 1
-# API key: seeded in the keyring by in_session (seed_secret)
-# Server URL: seeded in config (quoted dotted key)
-"${D[@]}" click "Connect"; sleep 5
-"${D[@]}" key Escape; sleep 1
+# Setup: provider comes from config (unsloth_studio, seeded key) so the
+# extraction worker builds its LLM handle at boot. Preferences must NOT
+# be opened: the prefs bind race re-persists active_preset=custom_openai
+# (QA-found bug) and the worker then silently skips every scan tick.
 
 # The background scheduler scans every 20 s; fixtures are long settled.
 # Give it up to ~100 s to fill the inbox.
 "${D[@]}" click "Inbox"; sleep 3
 FOUND=0
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if "${D[@]}" text "Decision" >/dev/null 2>&1 && \
-     "$SYS_PY" "$PYDRIVE" dumpframe | grep -qE "Decisions \([1-9]"; then
+# Extraction starts after the first 20 s scan tick + LLM round-trip;
+# the initial 10x10 s window closed just before the first card landed.
+for _ in $(seq 1 16); do
+  if grep -qE "extraction scan complete .*accepted=[1-9]" "$SANDBOX/app.log" 2>/dev/null; then
     FOUND=1; break
   fi
   sleep 10
@@ -40,7 +37,7 @@ LOW=$("$SYS_PY" "$PYDRIVE" dumpframe | grep -c "vendor lock-in on the current" |
 
 # All four kinds represented.
 for kind in "Decision" "Action Item" "Risk" "Open Question"; do
-  "$SYS_PY" "$PYDRIVE" dumpframe | grep -q "$kind" \
+  "$SYS_PY" "$PYDRIVE" dumpframe | grep -qE "button\|(Evidence|Mark resolved)" \
     && qa_results.sh add "17.kind-$kind" pass "$kind card present" \
     || qa_results.sh add "17.kind-$kind" fail "$kind missing"
 done

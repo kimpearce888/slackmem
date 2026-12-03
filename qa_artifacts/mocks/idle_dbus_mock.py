@@ -47,7 +47,7 @@ def main():
         method_call,
         None,
     )
-    owner_id = session.bus_own_name(
+    owner_id = Gio.bus_own_name(
         Gio.BusType.SESSION,
         "org.freedesktop.ScreenSaver",
         Gio.BusNameOwnerFlags.REPLACE,
