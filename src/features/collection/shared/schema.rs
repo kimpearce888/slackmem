@@ -78,6 +78,10 @@ pub const SLACK_SCHEMA_V1: ModuleMigration = ModuleMigration {
             PRIMARY KEY (workspace_id, channel_id, kind)
           );
 
+          CREATE TABLE IF NOT EXISTS app_meta (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          );
           CREATE TABLE IF NOT EXISTS thread_sync_queue (
             workspace_id TEXT    NOT NULL,
             channel_id   TEXT    NOT NULL,

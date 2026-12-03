@@ -433,6 +433,53 @@ impl<'a> SlackRepository<'a> {
     }
 
     /// Pending thread queue entries (oldest first).
+    /// P1-6: on an app upgrade, drop sync checkpoints once so history and
+    /// thread replies are refetched and re-chunked. Historical drains could
+    /// fail silently (pre-fix builds fetched replies without publishing the
+    /// ingest event) and checkpointed channels would otherwise never resync,
+    /// leaving root-only chunks on every existing install. Idempotent within
+    /// a version; upserts make the refetch safe.
+    pub fn invalidate_sync_checkpoints_if_version_changed(
+        &self,
+        app_version: &str,
+    ) -> Result<bool, RepoError> {
+        self.host.with_connection(|connection| {
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS app_meta (
+                     key TEXT PRIMARY KEY,
+                     value TEXT NOT NULL
+                 )",
+                [],
+            )?;
+            let previous: Option<String> = connection
+                .query_row(
+                    "SELECT value FROM app_meta WHERE key = 'sync_app_version'",
+                    [],
+                    |row| row.get(0),
+                )
+                .map(Some)
+                .or_else(|error| match error {
+                    rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                    other => Err(other),
+                })?;
+            if previous.as_deref() == Some(app_version) {
+                return Ok(false);
+            }
+            connection.execute("DELETE FROM sync_state", [])?;
+            connection.execute(
+                "DELETE FROM thread_sync_queue WHERE state = 'done'",
+                [],
+            )?;
+            connection.execute(
+                "INSERT INTO app_meta (key, value) VALUES ('sync_app_version', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![app_version],
+            )?;
+            Ok(true)
+        })
+        .map_err(RepoError::Sql)
+    }
+
     pub fn pending_threads(
         &self,
         workspace_id: &str,

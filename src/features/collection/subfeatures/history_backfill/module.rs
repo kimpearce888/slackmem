@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
 use libadwaita as adw;
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::core::communication::{AppEvent, CollectionEvent};
 use crate::core::module_registry::{
@@ -391,6 +391,22 @@ impl FeatureModule for HistoryBackfillModule {
         };
         let ctx = ctx.clone();
         tokio::spawn(async move {
+            // P1-6: once per app upgrade, invalidate sync checkpoints so
+            // history + thread replies are refetched and re-chunked (the
+            // refetch is idempotent). Existing installs that ingested
+            // replies without the ingest-event fix must resync.
+            if let Ok(host) = worker.database_host() {
+                let repository = crate::features::collection::shared::repo::SlackRepository::new(&host);
+                match repository.invalidate_sync_checkpoints_if_version_changed(env!("CARGO_PKG_VERSION")) {
+                    Ok(true) => {
+                        info!(module = worker.manifest().id, "app upgrade: sync checkpoints invalidated, backfill will resync");
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        warn!(module = worker.manifest().id, error = %error, "checkpoint invalidation failed");
+                    }
+                }
+            }
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(15)).await;
                 if matches!(worker.speed(), SyncSpeed::Paused) {
