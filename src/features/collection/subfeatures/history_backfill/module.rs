@@ -253,6 +253,18 @@ impl HistoryBackfillModule {
             workspace = %workspace_id,
             "session tokens resolved"
         );
+        // P1-12: the backfill never created its workspace row — channel and
+        // message rows carried workspace_id while `workspaces` stayed empty,
+        // so the offline import's bootstrap workspace (P1-9e) became the
+        // only workspace-scoped pick and stranded extraction, timelines,
+        // inbox and ask on the wrong scope (QA-found via seed_workspace's
+        // gating note). Upsert the row so the real workspace exists.
+        if let Err(error) = repository.upsert_workspace(&workspace_id, "Acme", None) {
+            warn!(
+                module = self.manifest().id,
+                error = %error, "workspace upsert skipped"
+            );
+        }
         let _ = (&xoxc, &xoxd);
 
         let speed = self.speed();

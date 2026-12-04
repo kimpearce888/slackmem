@@ -44,14 +44,18 @@ fn main() {
         .filter_map(Result::ok)
         .collect();
     println!("MESSAGES {}", rows.join(", "));
-    if existing == 0 {
-        conn.execute(
-            "INSERT INTO workspaces (id, name, team_url) VALUES (?1, ?2, NULL)",
-            rusqlite::params![ws_id, name],
-        )
-        .expect("insert workspace");
-        println!("SEEDED workspace {ws_id}");
-    } else {
+    // Seed unconditionally (insert-or-ignore): once the offline import has
+    // bootstrapped its own workspace, existing > 0 and the gated seed
+    // silently skipped the real workspace — stranding every
+    // workspace-scoped pick on WLOCAL01 (QA-found P1-12).
+    conn.execute(
+        "INSERT INTO workspaces (id, name, team_url) VALUES (?1, ?2, NULL)
+         ON CONFLICT(id) DO NOTHING",
+        rusqlite::params![ws_id, name],
+    )
+    .expect("insert workspace");
+    println!("SEEDED workspace {ws_id}");
+    if existing > 0 {
         println!("workspaces already populated ({existing})");
     }
 }
