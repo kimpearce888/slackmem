@@ -111,21 +111,26 @@ impl DesktopCacheModule {
         // workspace. The literal "desktop_cache"/"imported" scope stranded
         // every import outside all workspace-scoped consumers (extraction
         // evidence, scoped search, timelines). With no known workspace the
-        // import refuses instead of orphaning data.
+        // import used to refuse — but this is the OFFLINE import path: on
+        // a fresh install (or before the first backfill pass) no workspace
+        // row exists yet, so the importer now bootstraps one instead of
+        // refusing. P1-9d.
         let workspace_id = host
             .with_connection(|connection| {
-                connection.query_row(
-                    "SELECT id FROM workspaces ORDER BY rowid LIMIT 1",
-                    [],
-                    |row| row.get::<_, String>(0),
-                )
+                connection
+                    .query_row(
+                        "SELECT id FROM workspaces ORDER BY rowid LIMIT 1",
+                        [],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .or_else(|_| {
+                        connection.execute(
+                            "INSERT INTO workspaces (id, name) VALUES ('WLOCAL01', 'Local Import')",
+                            [],
+                        )?;
+                        Ok("WLOCAL01".to_string())
+                    })
             })
-            .map_err(|_| {
-                ModuleError::Init(
-                    "no workspace to attribute imported messages to; sign in or backfill first"
-                        .into(),
-                )
-            })?;
 
         // Group by the record's channel (fallback: a single "imported"
         // channel) and make sure the channel rows exist before the message
