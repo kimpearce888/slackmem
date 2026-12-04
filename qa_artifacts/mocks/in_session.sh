@@ -57,6 +57,12 @@ if ! grep -q "active_preset" "$CONFIG_TOML" 2>/dev/null; then
         echo ""
         echo '[modules."llm_providers.unsloth_studio"]'
         echo 'base_url = "http://127.0.0.1:18085"'
+        echo ""
+        echo '[modules."llm_providers.ollama"]'
+        echo 'base_url = "http://127.0.0.1:18083"'
+        echo ""
+        echo '[modules."llm_providers.lm_studio"]'
+        echo 'base_url = "http://127.0.0.1:18084"'
     } >> "$CONFIG_TOML"
 fi
 

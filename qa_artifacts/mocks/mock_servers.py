@@ -551,6 +551,10 @@ def main():
         serve_unsloth(args.unsloth_port)
         started.append(f"unsloth:{args.unsloth_port}")
     print("MOCKS-UP", ",".join(started), flush=True)
+    # Per-session protocol log: stale entries from earlier sessions made
+    # scenario checks read days-old traffic as same-session proof. Reset
+    # here so every "suite started" begins a clean evidence window.
+    LOG_PATH.unlink(missing_ok=True)
     protocol_log("mocks", "suite started", True, ",".join(started))
     # Keep the process alive; LLM mocks exit when the stop flag appears.
     while True:
