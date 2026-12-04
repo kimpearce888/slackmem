@@ -115,6 +115,13 @@ bash "$SCENARIO"
 RC=$?
 set -e
 
+# Post-scenario evidence screenshot (non-black pipeline: snap.py verifies
+# luminance itself and retries; failure is non-fatal for the scenario RC).
+mkdir -p "$SANDBOX/shots"
+SHOT_NAME=$(basename "$SCENARIO" .sh)
+WID=$(xdotool search --onlyvisible --name "^SlackMem" 2>/dev/null | head -1 || true)
+"$SYS_PY" "$MOCKS/snap.py" "$SANDBOX/shots/$SHOT_NAME.png" "$DISPLAY" "$WID" || true
+
 kill "$APP_PID" 2>/dev/null || true
 sleep 1.5
 pkill -f mock_servers.py 2>/dev/null || true

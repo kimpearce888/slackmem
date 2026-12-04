@@ -247,7 +247,7 @@ class OllamaHandler(BaseHTTPRequestHandler):
         now = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + "Z"
         for index, word in enumerate(content.split(" ")):
             chunk = {
-                "model": "qwen3:14b",
+                "model": "qwen3:8b",
                 "created_at": now,
                 "message": {"role": "assistant", "content": word + " "},
                 "done": False,
@@ -255,7 +255,7 @@ class OllamaHandler(BaseHTTPRequestHandler):
             self._write_chunk(json.dumps(chunk).encode() + b"\n")
             time.sleep(0.01)
         final = {
-            "model": "qwen3:14b",
+            "model": "qwen3:8b",
             "created_at": now,
             "message": {"role": "assistant", "content": ""},
             "done": True,
