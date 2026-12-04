@@ -228,12 +228,17 @@ impl FeatureModule for DesktopCacheModule {
     async fn init(&mut self, ctx: &ModuleContext) -> Result<(), ModuleError> {
         self.database_host_slot = Arc::clone(&ctx.database_host_slot);
         self.events = ctx.events.clone();
-        self.home = ctx
-            .paths
-            .data_dir
-            .ancestors()
-            .nth(3)
-            .map(std::path::Path::to_path_buf)
+        self.home = std::env::var("HOME")
+            .map(std::path::PathBuf::from)
+            .ok()
+            .filter(|home| home.is_dir())
+            .or_else(|| {
+                ctx.paths
+                    .data_dir
+                    .ancestors()
+                    .nth(3)
+                    .map(std::path::Path::to_path_buf)
+            })
             .unwrap_or_else(std::env::temp_dir);
         info!(
             module = self.manifest().id,

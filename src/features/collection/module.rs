@@ -651,15 +651,20 @@ impl FeatureModule for CollectionManager {
         self.database_host_slot = Arc::clone(&ctx.database_host_slot);
         self.config = Arc::clone(&ctx.config);
         self.config_path = ctx.config_path.clone();
-        // Home for the cache importer: derived from the bootstrapped paths
-        // (data_dir = <home>/.local/share/slackmem) so MockEnv tests stay
-        // hermetic.
-        self.home = ctx
-            .paths
-            .data_dir
-            .ancestors()
-            .nth(3)
-            .map(Path::to_path_buf)
+        // Home for the cache importer: the process HOME (the MockEnv/QA
+        // sandbox exports HOME=<sandbox>/home, real installs the user's
+        // home), falling back to the data-dir ancestor walk when unset.
+        self.home = std::env::var("HOME")
+            .map(|home| std::path::PathBuf::from(home))
+            .ok()
+            .filter(|home| home.is_dir())
+            .or_else(|| {
+                ctx.paths
+                    .data_dir
+                    .ancestors()
+                    .nth(3)
+                    .map(Path::to_path_buf)
+            })
             .unwrap_or_else(std::env::temp_dir);
         info!(
             module = self.manifest().id,
