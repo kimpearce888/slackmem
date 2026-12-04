@@ -131,6 +131,7 @@ impl DesktopCacheModule {
                         Ok("WLOCAL01".to_string())
                     })
             })
+            .map_err(|err| ModuleError::Init(err.to_string()))?;
 
         // Group by the record's channel (fallback: a single "imported"
         // channel) and make sure the channel rows exist before the message
