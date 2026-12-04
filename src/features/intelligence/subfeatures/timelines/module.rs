@@ -73,39 +73,67 @@ impl FeatureModule for TimelinesModule {
     }
 
     async fn start(&mut self, _ctx: &ModuleContext) -> Result<(), ModuleError> {
-        // One clustering pass at start (idempotent rebuild; the store is
-        // derived data). No workspace → nothing to do (graceful).
-        if let Some(host) = self.database_host_slot.get().cloned() {
-            let workspace = host
-                .with_connection(|connection| {
-                    match connection.query_row("SELECT id FROM workspaces LIMIT 1", [], |row| {
-                        row.get::<_, String>(0)
-                    }) {
-                        Ok(id) => Ok(Some(id)),
-                        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-                        Err(err) => Err(err),
-                    }
-                })
-                .ok()
-                .flatten();
-            if let Some(workspace) = workspace {
-                match services::worker::cluster_workspace(
-                    &host,
-                    &LocalHashEmbedder,
-                    &workspace,
-                    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0),
-                ) {
-                    Ok((topics, links)) => info!(
-                        module = self.manifest().id,
-                        topics, links, "clustering pass complete"
-                    ),
-                    Err(error) => info!(
-                        module = self.manifest().id,
-                        %error, "clustering pass skipped"
-                    ),
+        // P1-10: the clustering pass used to run exactly once at start —
+        // always BEFORE the extraction worker had produced any cards, so a
+        // fresh install showed "No topics yet" forever. The store is
+        // derived data and the pass is an idempotent rebuild, so run it in
+        // a background task on a fixed tick instead: first pass as soon as
+        // the database host is provisioned (bounded wait), then re-cluster
+        // every 60s so later extraction/import batches land in timelines.
+        let host_slot = Arc::clone(&self.database_host_slot);
+        tokio::spawn(async move {
+            // Bounded wait for the asynchronously provisioned host.
+            let mut host = None;
+            for _ in 0..90 {
+                if let Some(candidate) = host_slot.get().cloned() {
+                    host = Some(candidate);
+                    break;
                 }
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             }
-        }
+            let Some(host) = host else {
+                info!(
+                    module = "intelligence.timelines",
+                    "clustering pass skipped: database host never provisioned"
+                );
+                return;
+            };
+            loop {
+                let workspace = host
+                    .with_connection(|connection| {
+                        match connection.query_row("SELECT id FROM workspaces LIMIT 1", [], |row| {
+                            row.get::<_, String>(0)
+                        }) {
+                            Ok(id) => Ok(Some(id)),
+                            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+                            Err(err) => Err(err),
+                        }
+                    })
+                    .ok()
+                    .flatten();
+                if let Some(workspace) = workspace {
+                    match services::worker::cluster_workspace(
+                        &host,
+                        &LocalHashEmbedder,
+                        &workspace,
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(0),
+                    ) {
+                        Ok((topics, links)) => info!(
+                            module = "intelligence.timelines",
+                            topics, links, "clustering pass complete"
+                        ),
+                        Err(error) => info!(
+                            module = "intelligence.timelines",
+                            %error, "clustering pass skipped"
+                        ),
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            }
+        });
         Ok(())
     }
 
