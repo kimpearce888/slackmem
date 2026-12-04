@@ -38,11 +38,11 @@ RECORDS = [
     {"type": "message", "channel": "eng-postmortems", "ts": "1760445000.000150", "thread_ts": "1760440500.000100", "user": "U04KENJI4",
      "text": "Open question: do we need a second failover drill before "
              "the freeze, or is the January window enough?"},
-    {"type": "message", "channel": "eng-postmortems", "ts": "1760450000.000200", "user": "U05MEERA5",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760450000.000200", "thread_ts": "1760450000.000200", "user": "U05MEERA5",
      "text": "Decision: replace the session cache tier Memcached with "
              "Valkey 8 next sprint; the vendor fork is dropping "
              "memcached support."},
-    {"type": "message", "channel": "eng-postmortems", "ts": "1760450900.000210", "user": "U01ALEX01",
+    {"type": "message", "channel": "eng-postmortems", "ts": "1760450900.000210", "thread_ts": "1760450000.000200", "user": "U01ALEX01",
      "text": "Superseding earlier note: we keep Memcached until Valkey "
              "8 clears staging. Valkey 8 is the chosen target, "
              "Memcached is retired."},
