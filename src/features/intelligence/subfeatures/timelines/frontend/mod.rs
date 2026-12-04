@@ -33,7 +33,7 @@ pub struct TimelinesState {
 /// Resolve the single workspace id (own SQL).
 fn resolve_workspace(host: &Arc<DatabaseHost>) -> Result<String, String> {
     host.with_connection(|connection| {
-        connection.query_row("SELECT id FROM workspaces LIMIT 1", [], |row| row.get(0))
+        connection.query_row(crate::core::shared_services::database_host::ACTIVE_WORKSPACE_SQL, [], |row| row.get(0))
     })
     .map_err(|err| err.to_string())
 }

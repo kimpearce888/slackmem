@@ -171,7 +171,7 @@ impl FeatureModule for IndexingManager {
                         let Some(workspace) = host_slot.get().and_then(|host| {
                             host.with_connection(|connection| {
                                 connection.query_row(
-                                    "SELECT id FROM workspaces LIMIT 1",
+                                    crate::core::shared_services::database_host::ACTIVE_WORKSPACE_SQL,
                                     [],
                                     |row| row.get::<_, String>(0),
                                 )
@@ -196,7 +196,7 @@ impl FeatureModule for IndexingManager {
                         let Some(workspace) = host_slot.get().and_then(|host| {
                             host.with_connection(|connection| {
                                 connection.query_row(
-                                    "SELECT id FROM workspaces LIMIT 1",
+                                    crate::core::shared_services::database_host::ACTIVE_WORKSPACE_SQL,
                                     [],
                                     |row| row.get::<_, String>(0),
                                 )

@@ -39,7 +39,7 @@ pub struct InboxState {
 fn resolve_identity(host: &Arc<DatabaseHost>) -> Result<(String, String), String> {
     host.with_connection(|connection| {
         let workspace: String = connection
-            .query_row("SELECT id FROM workspaces LIMIT 1", [], |row| row.get(0))?;
+            .query_row(crate::core::shared_services::database_host::ACTIVE_WORKSPACE_SQL, [], |row| row.get(0))?;
         // The me user id: the author of the most recent message (this
         // build's sync identity is the workspace owner).
         let me: String = match connection.query_row(

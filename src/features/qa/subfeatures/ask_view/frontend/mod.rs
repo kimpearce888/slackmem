@@ -41,7 +41,7 @@ pub struct AskState {
 /// The single workspace id (this build is single-workspace).
 fn default_workspace(host: &Arc<DatabaseHost>) -> Option<String> {
     host.with_connection(|connection| {
-        match connection.query_row("SELECT id FROM workspaces LIMIT 1", [], |row| {
+        match connection.query_row(crate::core::shared_services::database_host::ACTIVE_WORKSPACE_SQL, [], |row| {
             row.get::<_, String>(0)
         }) {
             Ok(id) => Ok(Some(id)),
