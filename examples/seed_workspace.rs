@@ -23,6 +23,7 @@ fn main() {
             // WLOCAL01 again (P1-12 follow-up).
             use std::io::Read;
             use std::os::unix::fs::PermissionsExt;
+            std::fs::create_dir_all(&data_dir).expect("create data dir");
             let mut buf = [0u8; 32];
             std::fs::File::open("/dev/urandom")
                 .expect("open /dev/urandom")
