@@ -42,6 +42,24 @@ if [[ -x "$SEED_WS" ]]; then
     (cd "$REPO" && "$SEED_WS") >/dev/null 2>&1 || true
 fi
 
+# 1d. Seed the LLM provider preset: a --fresh sandbox recreates a
+# default config with no llm_providers section, so the extraction worker
+# finds no provider ("no LLM provider connected") and every inbox/
+# timeline scenario starves. active_preset=unsloth_studio + the mock
+# endpoint mirror the persistent sandbox's working configuration.
+CONFIG_TOML="$XDG_CONFIG_HOME/slackmem/config.toml"
+mkdir -p "$XDG_CONFIG_HOME/slackmem"
+if ! grep -q "active_preset" "$CONFIG_TOML" 2>/dev/null; then
+    {
+        echo ""
+        echo "[llm_providers]"
+        echo 'active_preset = "unsloth_studio"'
+        echo ""
+        echo '[modules."llm_providers.unsloth_studio"]'
+        echo 'base_url = "http://127.0.0.1:18085"'
+    } >> "$CONFIG_TOML"
+fi
+
 # 2. Accessibility bus, fully manual: the sysroot's bus-launcher binary
 #    hardcodes a compile-time conf prefix that does not exist on this
 #    host, so we run the bus + registryd ourselves and publish the

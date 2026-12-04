@@ -287,24 +287,35 @@ impl LlmProvidersManager {
         apply_provider_state(&ui, ui.initial_selection(), &row_url, &row_key, &key_hint_row);
 
         // Preset change: refresh rows + persist active_preset (PSD 5.2).
+        // P1-2 bind race: the DropDown re-emits selected_notify during
+        // page construction/map with a stale index (0 → custom_openai),
+        // and the handler persisted it over the configured preset — the
+        // extraction worker then silently skipped every scan tick. The
+        // page is rebuilt on every open and its builder sets
+        // .selected(initial) BEFORE this deferred connect, so
+        // construction-time notifications are dropped and only
+        // user-driven selections after the page settles persist.
         {
             let ui = ui.clone();
             let row_url = row_url.clone();
             let row_key = row_key.clone();
             let key_hint_row = key_hint_row.clone();
-            combo.connect_selected_notify(move |combo| {
-                let index = combo.selected() as usize;
-                apply_provider_state(&ui, index, &row_url, &row_key, &key_hint_row);
-                let ui = ui.clone();
-                let preset = ui.providers.get(index).map(|p| p.id.to_string());
-                gtk4::glib::spawn_future_local(async move {
-                    if let Some(preset) = preset
-                        && let Err(err) = ui
-                            .persist_hub_values(&[("active_preset", toml::Value::String(preset))])
-                            .await
-                    {
-                        warn!(module = "llm_providers", error = %err, "active_preset persist failed");
-                    }
+            let combo_for_handler = combo.clone();
+            gtk4::glib::idle_add_local_once(move || {
+                combo_for_handler.connect_selected_notify(move |combo| {
+                    let index = combo.selected() as usize;
+                    apply_provider_state(&ui, index, &row_url, &row_key, &key_hint_row);
+                    let ui = ui.clone();
+                    let preset = ui.providers.get(index).map(|p| p.id.to_string());
+                    gtk4::glib::spawn_future_local(async move {
+                        if let Some(preset) = preset
+                            && let Err(err) = ui
+                                .persist_hub_values(&[("active_preset", toml::Value::String(preset))])
+                                .await
+                        {
+                            warn!(module = "llm_providers", error = %err, "active_preset persist failed");
+                        }
+                    });
                 });
             });
         }
