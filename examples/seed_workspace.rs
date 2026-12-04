@@ -22,6 +22,17 @@ fn main() {
         .expect("PRAGMA key");
     conn.execute_batch("SELECT count(*) FROM sqlite_master;") // force decrypt
         .expect("decrypt check");
+    // The seed runs BEFORE the app on fresh sandboxes, where memory.db may
+    // not exist yet; create the (migration-identical) table so the seed
+    // cannot panic and leave the import to bootstrap WLOCAL01 (P1-12).
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS workspaces (
+            id       TEXT PRIMARY KEY,
+            name     TEXT NOT NULL,
+            team_url TEXT
+        );",
+    )
+    .expect("create workspaces");
     let existing: i64 = conn
         .query_row("SELECT COUNT(*) FROM workspaces", [], |r| r.get(0))
         .expect("count workspaces");
