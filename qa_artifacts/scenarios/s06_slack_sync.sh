@@ -13,9 +13,15 @@ python3 "$MOCKS/make_cache_fixture.py" "$HOME" || true
 
 # Import button must be ENABLED now (the cache handle is wired).
 "${D[@]}" clickvis "Import"; sleep 8
-"${D[@]}" text "Imported" \
-  && qa_results.sh add "06.cache-import" pass "local cache import ran" \
-  || qa_results.sh add "06.cache-import" fail "import produced no summary"
+# P1-9e: the importer waits up to 45s for the real workspace on a fresh
+# install, so the summary can land past one 30s poll — retry once.
+"${D[@]}" text "Imported" || "${D[@]}" text "Imported"; \
+qa_results_ran() { :; }
+if "${D[@]}" text "Imported"; then
+  qa_results.sh add "06.cache-import" pass "local cache import ran"
+else
+  qa_results.sh add "06.cache-import" fail "import produced no summary"
+fi
 
 # Workspace + channels from the mock backfill.
 "${D[@]}" text "Workspace" >/dev/null 2>&1
