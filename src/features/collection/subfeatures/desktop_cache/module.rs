@@ -110,28 +110,43 @@ impl DesktopCacheModule {
         // P1-3 fix: attribute imported messages to the user's real
         // workspace. The literal "desktop_cache"/"imported" scope stranded
         // every import outside all workspace-scoped consumers (extraction
-        // evidence, scoped search, timelines). With no known workspace the
-        // import used to refuse — but this is the OFFLINE import path: on
-        // a fresh install (or before the first backfill pass) no workspace
-        // row exists yet, so the importer now bootstraps one instead of
-        // refusing. P1-9d.
-        let workspace_id = host
-            .with_connection(|connection| {
-                connection
-                    .query_row(
+        // evidence, scoped search, timelines).
+        // P1-9d bootstrapped a fallback workspace when none exists — but on
+        // a fresh install the backfill creates the real workspace seconds
+        // after boot, and a too-early bootstrap strands the import (and
+        // every workspace-scoped consumer's LIMIT-1 pick) in a second
+        // workspace. P1-9e: wait (bounded) for the real workspace first —
+        // the offline import still works on a never-signed-in install by
+        // falling back to WLOCAL01 after the wait.
+        let mut resolved: Option<String> = None;
+        for _ in 0..45 {
+            let found = host
+                .with_connection(|connection| {
+                    connection.query_row(
                         "SELECT id FROM workspaces ORDER BY rowid LIMIT 1",
                         [],
                         |row| row.get::<_, String>(0),
                     )
-                    .or_else(|_| {
-                        connection.execute(
-                            "INSERT INTO workspaces (id, name) VALUES ('WLOCAL01', 'Local Import')",
-                            [],
-                        )?;
-                        Ok("WLOCAL01".to_string())
-                    })
-            })
-            .map_err(|err| ModuleError::Init(err.to_string()))?;
+                })
+                .ok();
+            if let Some(id) = found {
+                resolved = Some(id);
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+        }
+        let workspace_id = match resolved {
+            Some(id) => id,
+            None => host
+                .with_connection(|connection| {
+                    connection.execute(
+                        "INSERT INTO workspaces (id, name) VALUES ('WLOCAL01', 'Local Import')",
+                        [],
+                    )?;
+                    Ok("WLOCAL01".to_string())
+                })
+                .map_err(|err| ModuleError::Init(err.to_string()))?,
+        };
 
         // Group by the record's channel (fallback: a single "imported"
         // channel) and make sure the channel rows exist before the message
