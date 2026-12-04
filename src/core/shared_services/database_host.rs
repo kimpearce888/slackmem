@@ -162,8 +162,8 @@ fn write_keyfile(data_dir: &Path, hex: &str) -> Result<(), StorageError> {
 /// offline-import bootstrap workspace (WLOCAL01) whenever it happened to
 /// be created before the real one (QA-found: P1-9e race).
 pub const ACTIVE_WORKSPACE_SQL: &str = "SELECT w.id FROM workspaces w \
-     LEFT JOIN channels c ON c.workspace_id = w.id \
-     GROUP BY w.id ORDER BY COUNT(c.id) DESC, w.rowid LIMIT 1";
+     LEFT JOIN messages m ON m.workspace_id = w.id \
+     GROUP BY w.id ORDER BY COUNT(m.ts) DESC, w.rowid LIMIT 1";
 
 /// The SQLCipher DatabaseHost (PSD 4.4).
 pub struct DatabaseHost {
