@@ -318,5 +318,38 @@ pub fn build_knowledge_inbox(state: &Arc<InboxState>) -> gtk4::Widget {
     // Initial load.
     refresh_cards(&state, &filter, &cards_box, &empty_label, &filter_row);
 
+    // Live refresh: the extraction worker writes while the page is open;
+    // re-query on a bounded timer so the view fills in without user
+    // interaction (the empty-state text promises exactly this). The
+    // timer stops itself once the page widgets are gone.
+    {
+        let state = std::sync::Arc::downgrade(state);
+        let filter = std::rc::Rc::downgrade(&filter);
+        let cards_box = cards_box.downgrade();
+        let empty_label = empty_label.downgrade();
+        let filter_row = filter_row.downgrade();
+        glib::timeout_add_seconds_local(10, move || {
+            match (
+                state.upgrade(),
+                filter.upgrade(),
+                cards_box.upgrade(),
+                empty_label.upgrade(),
+                filter_row.upgrade(),
+            ) {
+                (
+                    Some(state),
+                    Some(filter),
+                    Some(cards_box),
+                    Some(empty_label),
+                    Some(filter_row),
+                ) => {
+                    refresh_cards(&state, &filter, &cards_box, &empty_label, &filter_row);
+                    glib::ControlFlow::Continue
+                }
+                _ => glib::ControlFlow::Break,
+            }
+        });
+    }
+
     root.upcast::<gtk4::Widget>()
 }

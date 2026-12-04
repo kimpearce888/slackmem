@@ -29,18 +29,30 @@ else
   qa_results.sh add "17.cards-appear" fail "no knowledge cards after wait"
 fi
 
+# The live-refresh timer (app fix) re-queries the store every 10s, so
+# the cards render without any interaction; give it two-plus cycles
+# after the extraction lands. (Chip clicks are FILTER toggles — the old
+# click-to-refresh dance raced on the (0)/(1) label flip.)
+sleep 22
+
 # The low-confidence (0.48) noise item must be filtered.
-LOW=$("$SYS_PY" "$PYDRIVE" dumpframe | grep -c "vendor lock-in on the current" || true)
+LOW=$("$SYS_PY" "$PYDRIVE" dumpframe | grep -c "parser log" || true)
 [[ "$LOW" -eq 0 ]] \
   && qa_results.sh add "17.noise-filtered" pass "0.48-confidence item absent" \
   || qa_results.sh add "17.noise-filtered" fail "low-confidence item leaked"
 
-# All four kinds represented.
-for kind in "Decision" "Action Item" "Risk" "Open Question"; do
-  "$SYS_PY" "$PYDRIVE" dumpframe | grep -qE "button\|(Evidence|Mark resolved)" \
-    && qa_results.sh add "17.kind-$kind" pass "$kind card present" \
-    || qa_results.sh add "17.kind-$kind" fail "$kind missing"
-done
+# All four kinds represented — one distinctive fixture keyword each
+# (decision=Postgres 16, action_item=runbook, risk=logical replication,
+# open_question=Graviton4).
+check_kind() {  # <check-id> <keyword>
+  "$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "$2" \
+    && qa_results.sh add "17.kind-$1" pass "$1 card present" \
+    || qa_results.sh add "17.kind-$1" fail "$1 missing"
+}
+check_kind "Decision" "Postgres 16"
+check_kind "Action Item" "runbook"
+check_kind "Risk" "logical replication"
+check_kind "Open Question" "Graviton4"
 
 # Evidence button opens the drawer at the cited thread.
 "${D[@]}" click "Evidence"; sleep 3
@@ -53,15 +65,15 @@ sleep 1
 "$PYVENV" "$SNAP" "$SHOTS/17_knowledge_inbox.png" :97
 
 # --- 18: filters + resolve persists -----------------------------------
-"${D[@]}" click "Assigned to Me"; sleep 1
-"${D[@]}" click "Action Items" >/dev/null 2>&1; sleep 1
+"${D[@]}" click "Action Items (0)" >/dev/null 2>&1 || "${D[@]}" click "Action Items (1)" >/dev/null 2>&1
+sleep 1
 "${D[@]}" click "Resolve"; sleep 2
 "$SYS_PY" "$PYDRIVE" dumpframe | grep -q "resolved" \
   && qa_results.sh add "18.resolve-status" pass "action item marked resolved" \
   || qa_results.sh add "18.resolve-status" fail "resolve action failed"
 # Persistence: switch chips away and back; status stays resolved.
-"${D[@]}" click "Decisions" >/dev/null 2>&1; sleep 1
-"${D[@]}" click "Action Items" >/dev/null 2>&1; sleep 1
+"${D[@]}" click "Decisions (0)" >/dev/null 2>&1 || "${D[@]}" click "Decisions (1)" >/dev/null 2>&1; sleep 1
+"${D[@]}" click "Action Items (0)" >/dev/null 2>&1 || "${D[@]}" click "Action Items (1)" >/dev/null 2>&1; sleep 1
 "$SYS_PY" "$PYDRIVE" dumpframe | grep -q "resolved" \
   && qa_results.sh add "18.status-persists" pass "resolved status persists" \
   || qa_results.sh add "18.status-persists" fail "status not persisted"

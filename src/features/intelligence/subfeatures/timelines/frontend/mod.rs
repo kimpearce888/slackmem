@@ -141,6 +141,45 @@ pub fn build_timelines(state: &Arc<TimelinesState>) -> gtk4::Widget {
     // path for chips and the initial paint alike).
     refresh_timelines(state, &selected, &chips_row, &sections_box, &empty_label);
 
+    // Live refresh: the clustering worker re-runs every 60s and writes
+    // topics/links while the page is open; re-query on a bounded timer
+    // so the timelines fill in without user interaction. The timer
+    // stops itself once the page widgets are gone.
+    {
+        let state = std::sync::Arc::downgrade(state);
+        let selected = std::rc::Rc::downgrade(&selected);
+        let chips_row = chips_row.downgrade();
+        let sections_box = sections_box.downgrade();
+        let empty_label = empty_label.downgrade();
+        glib::timeout_add_seconds_local(15, move || {
+            match (
+                state.upgrade(),
+                selected.upgrade(),
+                chips_row.upgrade(),
+                sections_box.upgrade(),
+                empty_label.upgrade(),
+            ) {
+                (
+                    Some(state),
+                    Some(selected),
+                    Some(chips_row),
+                    Some(sections_box),
+                    Some(empty_label),
+                ) => {
+                    refresh_timelines(
+                        &state,
+                        &selected,
+                        &chips_row,
+                        &sections_box,
+                        &empty_label,
+                    );
+                    glib::ControlFlow::Continue
+                }
+                _ => glib::ControlFlow::Break,
+            }
+        });
+    }
+
     root.upcast::<gtk4::Widget>()
 }
 
