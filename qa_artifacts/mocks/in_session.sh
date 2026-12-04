@@ -52,7 +52,7 @@ mkdir -p "$XDG_CONFIG_HOME/slackmem"
 if ! grep -q "active_preset" "$CONFIG_TOML" 2>/dev/null; then
     {
         echo ""
-        echo "[modules."llm_providers"]"
+        echo '[modules."llm_providers"]'
         echo 'active_preset = "unsloth_studio"'
         echo ""
         echo '[modules."llm_providers.unsloth_studio"]'
