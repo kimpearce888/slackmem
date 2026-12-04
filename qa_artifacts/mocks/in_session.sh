@@ -109,6 +109,17 @@ if [[ -n "${WID:-}" ]]; then
 fi
 sleep 1.5
 
+# 4b. A11y readiness gate: GTK registers on the at-spi bus noticeably
+#     later than the window maps; every driver call polls find_app, so
+#     wait here (up to 120s) before handing over to the scenario.
+for _i in $(seq 1 60); do
+    if "$SYS_PY" "$MOCKS/atspi_drive.py" dumpframe >/dev/null 2>&1; then
+        echo "A11Y-READY after ${_i} polls"
+        break
+    fi
+    sleep 2
+done
+
 # 5. The scenario drives the GUI + takes screenshots.
 set +e
 bash "$SCENARIO"

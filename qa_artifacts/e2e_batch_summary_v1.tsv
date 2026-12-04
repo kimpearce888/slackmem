@@ -1,0 +1,13 @@
+scenario	rc	pass	fail	shot_ok	luma	note
+s01_first_launch	0	4	0
+0	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY
+s02_ollama	0	2	2	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY
+s03_lmstudio	0	1	1	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY
+s04_unsloth	0	2	2	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY
+s05_options	0	2	2	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY
+s06_slack_sync	0	7	0
+0	ok	0.900867	size=77870 dims=1120x760 APPLOG-DIRTY
+s08_storage	0	1	5	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY
+s09_search	0	0	2	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY
+s17_18_inbox	0	3	7	ok	0.953384	size=131159 dims=1120x760 APPLOG-DIRTY
+s19_timelines	0	1	4	ok	0.969769	size=35970 dims=1120x760 APPLOG-DIRTY

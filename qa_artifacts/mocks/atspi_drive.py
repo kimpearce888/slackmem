@@ -270,7 +270,7 @@ def toggle_switch(node, want=True):
 def main():
     cmd = sys.argv[1]
     app = find_app(timeout=float(
-        sys.argv[-1]) if sys.argv[-1].replace(".", "").isdigit() else 25.0)
+        sys.argv[-1]) if sys.argv[-1].replace(".", "").isdigit() else 90.0)
     if cmd == "dump":
         for depth, role, name, _node in walk(app):
             print(f"{'  '*depth}{role}: {name!r}")

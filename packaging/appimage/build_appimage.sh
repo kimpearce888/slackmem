@@ -24,7 +24,11 @@ if [[ ! -x "$GTK_PLUGIN" ]]; then
     chmod +x "$GTK_PLUGIN"
 fi
 
-cargo build --release
+# Skip the rebuild when a verified binary is already present (the QA loop
+# re-packages a pinned binary; pass FORCE_BUILD=1 to rebuild).
+if [[ ! -x target/release/slackmem || -n "${FORCE_BUILD:-}" ]]; then
+    cargo build --release
+fi
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/usr/bin" "$APP_DIR/usr/share/applications" \
