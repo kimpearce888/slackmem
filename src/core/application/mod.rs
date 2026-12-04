@@ -145,12 +145,33 @@ impl ApplicationManager {
     ///
     /// Generated once with a CSPRNG, stored only in the secret store, and
     /// passed to `PRAGMA key = "x'<hex>'"` by the storage feature at `P2-01`.
+    ///
+    /// P1-13: on a headless boot the Secret Service is unreachable and the
+    /// in-memory fallback starts EMPTY every process — without the keyfile
+    /// mirror this minted a fresh key each boot and the app lost access to
+    /// its own database ("file is not a database"). Adopt the keyfile
+    /// mirror first (the shared-services `ensure_master_key` already had
+    /// this arm), and mirror every minted key back for the next boot.
     pub async fn ensure_master_key(&self) -> Result<SecretValue, ApplicationError> {
         if let Some(existing) = self.secrets.get(DB_MASTER_KEY).await? {
             return Ok(existing);
         }
+        let keyfile = self.paths.data_dir.join("db_master_key.hex");
+        if let Ok(raw) = std::fs::read_to_string(&keyfile) {
+            let hex = raw.trim().to_string();
+            let valid =
+                hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit());
+            if valid {
+                self.secrets
+                    .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
+                    .await?;
+                return Ok(SecretValue::new(hex));
+            }
+        }
         let key = generate_master_key()?;
         self.secrets.set(DB_MASTER_KEY, key.clone()).await?;
+        // Mirror for the next boot: the in-memory fallback forgets at exit.
+        let _ = std::fs::write(&keyfile, key.expose());
         Ok(key)
     }
 }
