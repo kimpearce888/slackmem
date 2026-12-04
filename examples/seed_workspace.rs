@@ -58,29 +58,9 @@ fn main() {
     let existing: i64 = conn
         .query_row("SELECT COUNT(*) FROM workspaces", [], |r| r.get(0))
         .expect("count workspaces");
-    let counts = conn
-        .query_row(
-            "SELECT workspace_id, COUNT(*) FROM messages GROUP BY workspace_id",
-            [],
-            |r| r.get::<_, String>(0),
-        )
-        .map(|s| s)
-        .unwrap_or_else(|_| "(no rows)".into());
-    let mut stmt = conn.prepare("SELECT workspace_id, COUNT(*) FROM messages GROUP BY workspace_id").unwrap();
-    let rows: Vec<String> = stmt
-        .query_map([], |r| {
-            let ws: String = r.get(0)?;
-            let n: i64 = r.get(1)?;
-            Ok(format!("{ws}={n}"))
-        })
-        .unwrap()
-        .filter_map(Result::ok)
-        .collect();
-    println!("MESSAGES {}", rows.join(", "));
-    // Seed unconditionally (insert-or-ignore): once the offline import has
-    // bootstrapped its own workspace, existing > 0 and the gated seed
-    // silently skipped the real workspace — stranding every
-    // workspace-scoped pick on WLOCAL01 (QA-found P1-12).
+    // Seed FIRST: the diagnostics below are informational and the messages
+    // table may not exist on a fresh sandbox — a panic before the insert
+    // was leaving T08ACME99 unseeded (QA-found).
     conn.execute(
         "INSERT INTO workspaces (id, name, team_url) VALUES (?1, ?2, NULL)
          ON CONFLICT(id) DO NOTHING",
@@ -90,5 +70,19 @@ fn main() {
     println!("SEEDED workspace {ws_id}");
     if existing > 0 {
         println!("workspaces already populated ({existing})");
+    }
+    let mut stmt = conn
+        .prepare("SELECT workspace_id, COUNT(*) FROM messages GROUP BY workspace_id");
+    if let Ok(mut stmt) = stmt {
+        let rows: Vec<String> = stmt
+            .query_map([], |r| {
+                let ws: String = r.get(0)?;
+                let n: i64 = r.get(1)?;
+                Ok(format!("{ws}={n}"))
+            })
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        println!("MESSAGES {}", rows.join(", "));
     }
 }
