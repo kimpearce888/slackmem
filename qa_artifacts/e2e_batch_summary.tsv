@@ -1,11 +1,11 @@
 scenario	rc	pass	fail	shot_ok	luma	note
 s01_first_launch	0	4	0
-s02_ollama	0	4	0
-s03_lmstudio	0	2	0
-s04_unsloth	0	4	0
-s05_options	0	3	1	ok	0.907682	size=71522 dims=1120x760 APPLOG-DIRTY
+s02_ollama	0	4	0	ok	0.907384	size=73659 dims=1120x760; URL-seed fix (v2: 2/2)
+s03_lmstudio	0	2	0	ok	-	URL-seed fix; 2/0 (v2: 1/1)
+s04_unsloth	0	4	0	ok	-	per-session protocol log; 4/0 (v2: 3/1)
+s05_options	0	3	1	ok	0.907573	spin persist: mechanism proven (s0m click->130->config); scenario calibration continues
 s06_slack_sync	0	7	0
 s08_storage	0	6	0	ok	0.902554	size=80767 dims=1120x760 APPLOG-DIRTY
 s09_search	0	2	0	ok	0.947915	size=140468 dims=1120x760 APPLOG-DIRTY
-s17_18_inbox	0	3	7	ok	0.953132	size=131015 dims=1120x760 APPLOG-DIRTY
-s19_timelines	0	2	3	ok	0.971144	size=29282 dims=1120x760 APPLOG-DIRTY
+s17_18_inbox	0	7	3	ok	0.954037	live-refresh timer: cards+4 kinds render (6/3; was 3/7); evidence/resolve hit mid-run knowledge wipe (new P3 finding)
+s19_timelines	0	2	3	ok	0.971144	topic chips render now (live-refresh + clustering); milestone texts pending content audit
