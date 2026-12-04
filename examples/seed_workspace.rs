@@ -12,10 +12,32 @@ fn main() {
     let data_dir = std::env::var("SLACKMEM_DATA_DIR")
         .unwrap_or_else(|_| "qa_artifacts/sandbox/data/slackmem".into());
     let db_path = format!("{data_dir}/memory.db");
-    let key = std::fs::read_to_string(format!("{data_dir}/db_master_key.hex"))
-        .expect("db_master_key.hex")
-        .trim()
-        .to_string();
+    let key_path = format!("{data_dir}/db_master_key.hex");
+    let key = match std::fs::read_to_string(&key_path) {
+        Ok(existing) => existing.trim().to_string(),
+        Err(_) => {
+            // Fresh sandbox: the app hasn't booted yet, so no keyfile
+            // exists. Mint one exactly like the app would (32 bytes of
+            // /dev/urandom, 0600) and the app adopts it at boot — the
+            // seed used to panic here, which let the import bootstrap
+            // WLOCAL01 again (P1-12 follow-up).
+            use std::io::Read;
+            use std::os::unix::fs::PermissionsExt;
+            let mut buf = [0u8; 32];
+            std::fs::File::open("/dev/urandom")
+                .expect("open /dev/urandom")
+                .read_exact(&mut buf)
+                .expect("read urandom");
+            let minted: String = buf.iter().map(|b| format!("{b:02x}")).collect();
+            std::fs::write(&key_path, &minted).expect("write keyfile");
+            std::fs::set_permissions(
+                &key_path,
+                std::fs::Permissions::from_mode(0o600),
+            )
+            .expect("keyfile perms");
+            minted
+        }
+    };
 
     let mut conn = Connection::open(&db_path).expect("open memory.db");
     conn.execute_batch(&format!("PRAGMA key = \"x'{key}'\";"))
