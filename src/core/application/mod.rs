@@ -153,25 +153,42 @@ impl ApplicationManager {
     /// mirror first (the shared-services `ensure_master_key` already had
     /// this arm), and mirror every minted key back for the next boot.
     pub async fn ensure_master_key(&self) -> Result<SecretValue, ApplicationError> {
-        if let Some(existing) = self.secrets.get(DB_MASTER_KEY).await? {
-            return Ok(existing);
-        }
+        // P1-13b: the keyfile mirror is the ground truth for the key the
+        // database was minted with — a stale Secret Service key cannot open
+        // it. When the two disagree, the valid keyfile wins.
         let keyfile = self.paths.data_dir.join("db_master_key.hex");
         if let Ok(raw) = std::fs::read_to_string(&keyfile) {
             let hex = raw.trim().to_string();
             let valid =
                 hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit());
             if valid {
+                if let Some(existing) = self.secrets.get(DB_MASTER_KEY).await? {
+                    if existing.expose() != hex {
+                        info!(
+                            keyfile = %keyfile.display(),
+                            "secret-store key differs from keyfile mirror; adopting keyfile"
+                        );
+                    }
+                }
                 self.secrets
                     .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
                     .await?;
                 return Ok(SecretValue::new(hex));
             }
+            warn!(
+                keyfile = %keyfile.display(),
+                len = raw.trim().len(),
+                "keyfile mirror malformed; minting a fresh key"
+            );
         }
         let key = generate_master_key()?;
         self.secrets.set(DB_MASTER_KEY, key.clone()).await?;
         // Mirror for the next boot: the in-memory fallback forgets at exit.
         let _ = std::fs::write(&keyfile, key.expose());
+        info!(
+            keyfile = %keyfile.display(),
+            "minted fresh db master key; mirrored to keyfile"
+        );
         Ok(key)
     }
 }

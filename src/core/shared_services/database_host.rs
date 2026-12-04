@@ -96,6 +96,26 @@ pub async fn ensure_master_key(
 
     match stored {
         Some(value) if is_master_key_hex(value.expose()) => {
+            // P1-13b: the keyfile mirror is the ground truth for the key the
+            // database was actually minted with. A stale Secret Service key
+            // (daemon restored from an old session, different install)
+            // cannot open the database, and silently winning the tie broke
+            // every restart with "file is not a database" (QA-found).
+            // When the two disagree, the valid keyfile wins and the store
+            // is brought back in line.
+            if let Some(hex) = read_keyfile(data_dir) {
+                if hex != value.expose() {
+                    info!(
+                        data_dir = %data_dir.display(),
+                        "secret-store key differs from keyfile mirror; adopting keyfile"
+                    );
+                    secrets
+                        .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
+                        .await
+                        .map_err(|err| StorageError::Secret(err.to_string()))?;
+                    return Ok(hex);
+                }
+            }
             // Mirror into the keyfile so an in-memory-backend boot of the
             // same data directory can still decrypt.
             if read_keyfile(data_dir).as_deref() != Some(value.expose()) {

@@ -39,7 +39,7 @@ fi
 # upsert_workspace (QA-found bug), which gates Ask forever.
 SEED_WS="$REPO/target/release/examples/seed_workspace"
 if [[ -x "$SEED_WS" ]]; then
-    (cd "$REPO" && "$SEED_WS") >/dev/null 2>&1 || true
+    (cd "$REPO" && "$SEED_WS") > "$SANDBOX/seed_ws.log" 2>&1 || true
 fi
 
 # 1d. Seed the LLM provider preset: a --fresh sandbox recreates a
