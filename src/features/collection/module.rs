@@ -658,7 +658,7 @@ impl FeatureModule for CollectionManager {
             .paths
             .data_dir
             .ancestors()
-            .nth(2)
+            .nth(3)
             .map(Path::to_path_buf)
             .unwrap_or_else(std::env::temp_dir);
         info!(
