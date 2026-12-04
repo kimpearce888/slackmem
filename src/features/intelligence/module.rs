@@ -215,6 +215,17 @@ impl FeatureModule for IntelligenceManager {
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_secs(20));
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            // Per-thread extraction watermarks (activity → last extracted).
+            // Settled threads never change in a quiet workspace; without
+            // this, every tick re-extracts and supersedes the same items
+            // forever (QA s0n: 12 generations / 48 rows in five minutes,
+            // each generation re-opening resolved states). A changed
+            // last_activity_ms (new replies) re-extracts as usual.
+            let watermarks: std::sync::Arc<
+                std::sync::Mutex<
+                    std::collections::HashMap<(String, String, String), i64>,
+                >,
+            > = std::sync::Arc::default();
             loop {
                 ticker.tick().await;
                 let knobs = read_knobs(&config).await;
@@ -277,6 +288,19 @@ impl FeatureModule for IntelligenceManager {
                     if !wait_ok {
                         continue;
                     }
+                    let watermark_key = (
+                        workspace.clone(),
+                        aggregate.channel_id.clone(),
+                        aggregate.thread_ts.clone(),
+                    );
+                    if watermarks
+                        .lock()
+                        .expect("extraction watermark lock")
+                        .get(&watermark_key)
+                        == Some(&aggregate.last_activity_ms)
+                    {
+                        continue; // unchanged thread: already extracted
+                    }
                     match extractor
                         .runner
                         .extract_thread(
@@ -288,12 +312,18 @@ impl FeatureModule for IntelligenceManager {
                         )
                         .await
                     {
-                        Ok(accepted) => info!(
-                            workspace = %workspace,
-                            thread = %aggregate.thread_ts,
-                            accepted,
-                            "background extraction scan complete"
-                        ),
+                        Ok(accepted) => {
+                            watermarks
+                                .lock()
+                                .expect("extraction watermark lock")
+                                .insert(watermark_key, aggregate.last_activity_ms);
+                            info!(
+                                workspace = %workspace,
+                                thread = %aggregate.thread_ts,
+                                accepted,
+                                "background extraction scan complete"
+                            )
+                        }
                         Err(err) => info!(
                             error = %err,
                             thread = %aggregate.thread_ts,

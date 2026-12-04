@@ -65,18 +65,27 @@ sleep 1
 "$PYVENV" "$SNAP" "$SHOTS/17_knowledge_inbox.png" :97
 
 # --- 18: filters + resolve persists -----------------------------------
+# The inbox renders OPEN items only (build_cards lifecycle filter), so a
+# successful Resolve makes the card LEAVE the list on the next re-query
+# (not show a "resolved" label). Assert the real contract: the action
+# card is present before, gone after, and stays gone across chip
+# switches (persistence through the open-only filter).
+"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "runbook" \
+  && BEFORE=1 || BEFORE=0
 "${D[@]}" click "Action Items (0)" >/dev/null 2>&1 || "${D[@]}" click "Action Items (1)" >/dev/null 2>&1
 sleep 1
-"${D[@]}" click "Resolve"; sleep 2
-"$SYS_PY" "$PYDRIVE" dumpframe | grep -q "resolved" \
-  && qa_results.sh add "18.resolve-status" pass "action item marked resolved" \
-  || qa_results.sh add "18.resolve-status" fail "resolve action failed"
-# Persistence: switch chips away and back; status stays resolved.
+"${D[@]}" click "Resolve"; sleep 3
+"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "runbook" \
+  && AFTER=1 || AFTER=0
+[[ "$BEFORE" -eq 1 && "$AFTER" -eq 0 ]] \
+  && qa_results.sh add "18.resolve-status" pass "resolved item left the open list" \
+  || qa_results.sh add "18.resolve-status" fail "resolve did not remove the card (before=$BEFORE after=$AFTER)"
+# Persistence: switch chips away and back; the resolved item stays out.
 "${D[@]}" click "Decisions (0)" >/dev/null 2>&1 || "${D[@]}" click "Decisions (1)" >/dev/null 2>&1; sleep 1
-"${D[@]}" click "Action Items (0)" >/dev/null 2>&1 || "${D[@]}" click "Action Items (1)" >/dev/null 2>&1; sleep 1
-"$SYS_PY" "$PYDRIVE" dumpframe | grep -q "resolved" \
-  && qa_results.sh add "18.status-persists" pass "resolved status persists" \
-  || qa_results.sh add "18.status-persists" fail "status not persisted"
+"${D[@]}" click "Action Items (0)" >/dev/null 2>&1 || "${D[@]}" click "Action Items (1)" >/dev/null 2>&1; sleep 2
+"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "runbook" \
+  && qa_results.sh add "18.status-persists" fail "resolved item came back" \
+  || qa_results.sh add "18.status-persists" pass "resolved status persists (still filtered)"
 "$PYVENV" "$SNAP" "$SHOTS/18_knowledge_inbox_actions.png" :97
 qa_results.sh scan-applog
 echo "17-18-DONE"
