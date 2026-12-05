@@ -3,9 +3,9 @@ s01_first_launch	0	4	0	stable
 s02_ollama	0	4	0	URL-seed fix
 s03_lmstudio	0	2	0	URL-seed fix
 s04_unsloth	0	4	0	per-session protocol log
-s05_options	0	3	1	spin persist chain proven (s0m click->130->config); residual = pixel-locator drift with dialog scroll state (harness-side)
+s05_options	0	3	1	RESIDUAL: spin pixel-click flaky under geometry drift — v7 diagnosed the locator locking onto glyph pairs OUTSIDE the dialog (located x=1009 vs dialog edge 897) and removed it in favor of the s0m-proven fixed coords; clicks are intermittent — spin chain itself proven (click->UI->config in s0m)
 s06_slack_sync	0	7	0	stable
 s08_storage	0	6	0	stable
 s09_search	0	2	0	stable
-s17_18_inbox	0	9	0	evidence drawer wired (off-main resolve) + resolve dispatch/persist/open-filter + timer change-detection
-s19_timelines	0	5	0	seeded trail+valkey+date labels render; applog scan clean (whitelisted grab_focus only)
+s17_18_inbox	0	9	0	v7 re-verified with per-thread mock variants: 9/0 (evidence drawer chrome probe, resolve 6->5, persists stable)
+s19_timelines	0	5	0	green; applog scan clean

@@ -105,9 +105,29 @@ def synthesize_answer(prompt: str) -> str:
             f"[{second}].")
 
 
-def extraction_payload() -> str:
-    return (FIX / "llm_servers" / "structured_extraction_response.json") \
+def extraction_payload(prompt: str = "") -> str:
+    text = (FIX / "llm_servers" / "structured_extraction_response.json") \
         .read_text()
+    if not prompt:
+        return text
+    # Per-thread variant tag: the fixture returns the SAME four items for
+    # every settled thread, which floods the inbox with identical-looking
+    # cards across threads (QA v6 residual #2). Anchor tokens the QA
+    # asserts on (runbook / Postgres 16 / WAL decoder / Graviton4) are
+    # preserved; a short deterministic tag per prompt distinguishes the
+    # copies without touching kinds or confidences.
+    import hashlib
+    digest = hashlib.sha1(prompt.encode("utf-8", "replace")).hexdigest()
+    tag = "variant " + digest[:4]
+    try:
+        doc = json.loads(text)
+    except Exception:
+        return text
+    for item in doc.get("items", []):
+        summary = str(item.get("summary", ""))
+        if summary and tag not in summary:
+            item["summary"] = summary.rstrip(".") + f" ({tag})."
+    return json.dumps(doc)
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +257,7 @@ class OllamaHandler(BaseHTTPRequestHandler):
         for message in payload.get("messages", []):
             prompt += message.get("content", "") + "\n"
         if EXTRACT_SYSTEM_MARKER in prompt:
-            content = extraction_payload()
+            content = extraction_payload(prompt)
         else:
             content = synthesize_answer(prompt)
         self.send_response(200)
@@ -351,7 +371,7 @@ class LMStudioHandler(BaseHTTPRequestHandler):
         prompt = ""
         for message in payload.get("messages", []):
             prompt += message.get("content", "") + "\n"
-        content = (extraction_payload()
+        content = (extraction_payload(prompt)
                    if EXTRACT_SYSTEM_MARKER in prompt
                    else synthesize_answer(prompt))
         protocol_log("lmstudio", "POST /v1/chat/completions (SSE)", True,
@@ -453,7 +473,7 @@ class UnslothHandler(BaseHTTPRequestHandler):
         prompt = ""
         for message in payload.get("messages", []):
             prompt += message.get("content", "") + "\n"
-        content = (extraction_payload()
+        content = (extraction_payload(prompt)
                    if EXTRACT_SYSTEM_MARKER in prompt
                    else synthesize_answer(prompt))
         stream_sse(self, content, "unsloth/Qwen3-14B-GGUF")

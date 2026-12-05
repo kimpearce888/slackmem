@@ -55,4 +55,23 @@ mkdir -p dist
     --plugin gtk \
     --output appimage
 
-echo "AppImage at $LINUXDEPLOY_OUTPUT_APPIMAGE"
+# Relocate the tool's output: under APPIMAGE_EXTRACT_AND_RUN linuxdeploy
+# names the file itself (SlackMem-x86_64.AppImage) and may drop it at the
+# CWD root regardless of LINUXDEPLOY_OUTPUT_APPIMAGE (build 9-10 quirk).
+# Verify the canonical path really changed — the echo alone lied for five
+# consecutive builds while dist/ kept a days-old file.
+OUTPUT_NAME="$(basename "$LINUXDEPLOY_OUTPUT_APPIMAGE")"
+if [[ ! -f "$LINUXDEPLOY_OUTPUT_APPIMAGE" ]]; then
+    for candidate in "$OUTPUT_NAME" "SlackMem-x86_64.AppImage"; do
+        if [[ -f "$candidate" ]]; then
+            mv -f "$candidate" "$LINUXDEPLOY_OUTPUT_APPIMAGE"
+            break
+        fi
+    done
+fi
+if [[ -f "$LINUXDEPLOY_OUTPUT_APPIMAGE" ]]; then
+    echo "AppImage at $LINUXDEPLOY_OUTPUT_APPIMAGE ($(stat -c %s "$LINUXDEPLOY_OUTPUT_APPIMAGE") bytes, $(stat -c %y "$LINUXDEPLOY_OUTPUT_APPIMAGE" | cut -c1-19))"
+else
+    echo "ERROR: no AppImage produced (looked for $OUTPUT_NAME / SlackMem-x86_64.AppImage)" >&2
+    exit 1
+fi

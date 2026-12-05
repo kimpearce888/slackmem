@@ -54,14 +54,19 @@ check_kind "Action Item" "runbook"
 check_kind "Risk" "logical replication"
 check_kind "Open Question" "Graviton4"
 
-# Evidence button opens the drawer at the cited thread. The drawer's
-# AdwWindowTitle text never surfaces in this stack's a11y dump; the
-# drawer header's Close button does (diag s0p: button|Close with the
-# sidebar open) — assert on that chrome.
+# Evidence button opens the drawer at the cited thread. Dual probe: the
+# drawer page's "Thread Inspector" title Label if this stack's a11y dump
+# exposes it, else the drawer header's Close chrome (diag s0p: button|
+# Close with the sidebar open). The pass NOTE records which probe hit.
 "${D[@]}" click "Evidence"; sleep 3
-"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "|Close" \
-  && qa_results.sh add "17.evidence-link" pass "evidence opens the thread drawer" \
-  || qa_results.sh add "17.evidence-link" fail "evidence button failed"
+TREE=$("$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null)
+if echo "$TREE" | grep -q "Thread Inspector"; then
+  qa_results.sh add "17.evidence-link" pass "evidence opens the drawer; page title surfaces in a11y"
+elif echo "$TREE" | grep -q "|Close"; then
+  qa_results.sh add "17.evidence-link" pass "evidence opens the drawer (chrome only; title text not exposed by this a11y dump)"
+else
+  qa_results.sh add "17.evidence-link" fail "evidence button failed"
+fi
 "${D[@]}" click "Close inspector" >/dev/null 2>&1 || "$SYS_PY" "$PYDRIVE" key Escape
 sleep 1
 
