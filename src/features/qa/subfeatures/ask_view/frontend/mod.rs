@@ -82,7 +82,10 @@ fn citation_pill(
             channel_id: channel_id.clone(),
             thread_ts: thread_ts.clone(),
         });
-        let _ = button.activate_action("open-thread-drawer", None);
+        let activated = button.activate_action("open-thread-drawer", None);
+        eprintln!(
+            "[pill-debug] clicked ch={channel_id} thread={thread_ts:?} activated={activated:?}"
+        );
     });
     button
 }
@@ -288,8 +291,14 @@ pub fn build_ask_view(state: &Arc<AskState>) -> gtk4::Widget {
                 let tags = view_model::extract_citations(&accumulated, prompt.max_tag);
                 let tags_len = tags.len();
                 for tag in tags {
+                    // P1 fix: the transcript tags are bare ("M1"), while
+                    // extract_citations yields bracketed ("[M1]") — the
+                    // old exact match never hit, so pills never rendered.
+                    let bare = tag
+                        .trim_start_matches('[')
+                        .trim_end_matches(']');
                     if let Some(message) =
-                        prompt.messages.iter().find(|message| message.tag == *tag)
+                        prompt.messages.iter().find(|message| message.tag == bare)
                     {
                         pill_row.append(&citation_pill(
                             &tag,
@@ -299,6 +308,12 @@ pub fn build_ask_view(state: &Arc<AskState>) -> gtk4::Widget {
                         ));
                     }
                 }
+                eprintln!(
+                    "[ask-debug] tags={tags_len} pills={} finalize={} messages={}",
+                    pill_row.first_child().is_some() as u8,
+                    take_finalize_answer().is_some() as u8,
+                    prompt.messages.len(),
+                );
                 pill_row.set_visible(tags_len > 0);
 
                 // Scope chip row refresh for the asked query.

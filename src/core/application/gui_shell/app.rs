@@ -24,6 +24,7 @@ use relm4::prelude::*;
 
 use super::plan::{ShellPlan, SlotPlan};
 use crate::core::application::ui_slots::SlotWidgetFactory;
+use crate::core::communication::{CommandBus, UiCommand};
 
 /// The application identifier (PSD 5.3 Secret Service namespace).
 pub const APP_ID: &str = "io.slackmem.SlackMem";
@@ -37,6 +38,9 @@ const SMOKE_QUIT_ENV: &str = "SLACKMEM_GUI_SMOKE_SECS";
 pub struct ShellInit {
     /// Finished slot mounting plan (PSD 4.3).
     pub plan: ShellPlan,
+    /// Shared UI-command bus (PSD 4.2): the shell is the endpoint of
+    /// `UiCommand::OpenThreadDrawer` published by the Ask citation pills.
+    pub commands: CommandBus,
 }
 
 /// Messages accepted by the shell component.
@@ -136,16 +140,43 @@ impl SimpleComponent for AppModel {
             widgets,
         };
         let widgets = view_output!();
+        // PSD 4.2 command bridge: the shell is the endpoint of
+        // `UiCommand::OpenThreadDrawer` published by the Ask citation
+        // pills. A plain thread blocking-recvs the broadcast and feeds
+        // the component — the GAction lookup from pill buttons fails
+        // with "Action does not exist" on this muxer wiring (v13
+        // probe evidence), so the bus is the authoritative path.
+        let command_rx = init.commands.subscribe();
+        let bridge_sender = sender.clone();
+        std::thread::spawn(move || {
+            let mut command_rx = command_rx;
+            loop {
+                match command_rx.blocking_recv() {
+                    Ok(UiCommand::OpenThreadDrawer { .. }) => {
+                        bridge_sender.input(AppMsg::OpenThreadDrawer { module_id: None });
+                    }
+                    Ok(_) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                }
+            }
+        });
+
         ComponentParts { model, widgets }
     }
 
     fn update(&mut self, message: AppMsg, _sender: ComponentSender<Self>) {
         match message {
             AppMsg::OpenThreadDrawer { module_id } => {
+                eprintln!("[drawer-debug] shell msg received module_id={module_id:?}");
                 if let Some(id) = module_id {
                     self.widgets.drawer_stack.set_visible_child_name(&id);
                 }
                 self.widgets.drawer_split.set_show_sidebar(true);
+                eprintln!(
+                    "[drawer-debug] sidebar_visible={:?}",
+                    self.widgets.drawer_split.shows_sidebar()
+                );
             }
             AppMsg::Quit => self.window.destroy(),
         }
@@ -452,12 +483,12 @@ fn present_onboarding(
 /// display available, e.g. in headless CI without `Xvfb`); callers should
 /// log the diagnostic and exit non-zero — `SLACKMEM_HEADLESS=1` avoids the
 /// shell entirely.
-pub fn run_shell(plan: ShellPlan) -> Result<(), gtk4::glib::BoolError> {
+pub fn run_shell(plan: ShellPlan, commands: CommandBus) -> Result<(), gtk4::glib::BoolError> {
     // Fail fast with a typed error instead of relm4's internal unwrap.
     gtk4::init()?;
     relm4::RelmApp::new(APP_ID)
         .with_args(Vec::new())
-        .run::<AppModel>(ShellInit { plan });
+        .run::<AppModel>(ShellInit { plan, commands });
     Ok(())
 }
 

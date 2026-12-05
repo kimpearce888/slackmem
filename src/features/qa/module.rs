@@ -233,6 +233,19 @@ impl FeatureModule for QaManager {
         // answer bridge so the Ask View reaches it with NO cross-feature
         // code imports. Everything captured is clonable: the retrieval
         // slot closure, the verifier handle, and mode data.
+        // P1 fix: qa init runs before ANY start (init_all precedes
+        // start_all), so the init-time pull always misses the slot —
+        // the search manager only publishes at ITS start. Re-pull here
+        // so the retrieval_attached telemetry and the captured closure
+        // copy reflect the live pipeline.
+        if self.search_and_rank.is_none() {
+            self.search_and_rank = take_search_and_rank();
+            info!(
+                module = self.manifest().id,
+                retrieval_attached = self.search_and_rank.is_some(),
+                "QA retrieval slot re-checked at start"
+            );
+        }
         let verifier = self.verifier_handle();
         let verifier_for_prepare = verifier.clone();
         let search_and_rank = self.search_and_rank.clone();
@@ -245,6 +258,13 @@ impl FeatureModule for QaManager {
                 let mode = QaMode::parse(mode);
                 Box::pin(async move {
                     let qa_mode = mode;
+                    // P1 fix (second belt): even at start the slot can
+                    // still be empty if qa starts before search in the
+                    // topological walk. By the time an ask runs the
+                    // slot is long-published — re-check it per call
+                    // (take is a non-destructive clone, idempotent).
+                    let search_and_rank =
+                        search_and_rank.or_else(take_search_and_rank);
                     let ranked = match &search_and_rank {
                         Some(pipeline) => pipeline(&workspace_id, &query).await.unwrap_or_default(),
                         None => Vec::new(),

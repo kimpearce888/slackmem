@@ -35,6 +35,9 @@ struct CoreSession {
     registry: ModuleRegistry,
     /// PSD 4.3 slot mounting plan for the GUI shell.
     plan: ShellPlan,
+    /// Shared UI-command bus; handed to the GUI shell as the endpoint of
+    /// `UiCommand::OpenThreadDrawer` (PSD 4.2 bridge).
+    commands: crate::core::communication::CommandBus,
 }
 
 /// Bootstrap the core services, run the module lifecycle to `start`ed state
@@ -100,6 +103,7 @@ async fn bootstrap_session() -> Result<CoreSession, i32> {
                 _manager: manager,
                 registry,
                 plan,
+                commands: ctx.commands.clone(),
             })
         }
         Err(err) => {
@@ -140,7 +144,10 @@ fn main() {
             // backend). The tokio runtime keeps driving module tasks (event
             // bus consumers, websocket sync, …) on its worker threads.
             info!("launching GUI shell");
-            let gui_result = core::application::gui_shell::run_shell(session.plan);
+            let gui_result = core::application::gui_shell::run_shell(
+                session.plan,
+                session.commands,
+            );
 
             runtime.block_on(session.registry.stop_all());
             info!("SlackMem shut down cleanly");
