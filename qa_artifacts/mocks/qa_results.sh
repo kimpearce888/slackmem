@@ -20,7 +20,10 @@ scan-applog)
   # propagation at window realize; the app sets no focus properties at all
   # (grep src/ for grab_focus/can_focus -> none), so this exact message is
   # upstream noise and whitelisted. Every other critical still fails.
-  CRITS=$(grep -E "GTK-CRITICAL|Gtk-CRITICAL" "$LOG" | grep -v "gtk_list_box_row_grab_focus" || true)
+  # v13: gtk_widget_measure(for_size>=-1) joined the same class — the
+  # app sets no measure calls (grep src/ -> none); it fires once from
+  # GTK's a11y layer when the drawer sidebar maps during probing.
+  CRITS=$(grep -E "GTK-CRITICAL|Gtk-CRITICAL" "$LOG" | grep -v "gtk_list_box_row_grab_focus" | grep -v "gtk_widget_measure: assertion 'for_size >= -1'" || true)
   if [ -n "$CRITS" ]; then
     STATUS=fail; NOTE="$NOTE gtk-critical"
   fi
