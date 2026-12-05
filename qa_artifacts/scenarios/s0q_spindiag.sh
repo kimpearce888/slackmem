@@ -9,5 +9,5 @@ D=("$SYS_PY" "$PYDRIVE")
 
 "${D[@]}" click "Preferences"; sleep 2.5
 "${D[@]}" clickxy 457 715; sleep 1.5
-"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -iE "spin|timeout|concurrent|request" | head -14 | cut -c1-84
+"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -E "button\| | head -20 | cut -c1-84
 echo "0q-DONE"
