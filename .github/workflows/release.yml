@@ -23,8 +23,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: install Rust (stable)
-        uses: dtolnay/rust-toolchain@stable
+      - name: install Rust (pinned by rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt, clippy
 
       - name: build cache
         uses: Swatinem/rust-cache@v2
