@@ -4,7 +4,7 @@
 
 ## 1. 结论
 
-**53 断言 / 0 败（V13 全批次 11 场景满分收官）。** 本轮完成 app 侧 P1（retrieval_attached=false）修复：Ask 检索管线已附上（答案带真实 [M1]/[M2] 引用，V11B s12 3/0）；citation pills 括号错配修复（transcript "M1" vs extract "[M1]"，V11B pills 渲染）；13.citation-drawer 按 PSD 4.2 补齐 shell 命令桥（CoreSession 携 CommandBus→run_shell 订阅→AppMsg 转发，V13C 转绿——GAction 从 pill 按钮查找返回 "Action does not exist"，总线为权威路径）；applog-scan 对第二发 GTK/ATSPI 内部断言 gtk_widget_measure(for_size>=-1) 扩白名单（src 无调用点，抽屉首映射时 a11y 探测触发，与既有 grab_focus 条目同类显式记录）。终验：V13D s12_ask 7/0 → V13 全批 53/0。延续线：15/21 → 37/11 → 43/5 → 46/1 → 46/2 → 47/0 → 52/1（+5 断言：s12 三发 + s13 + s14 abstention 扩容）。
+**53 断言 / 0 败（V13 全批次 11 场景满分收官）。** 本轮完成 app 侧 P1（retrieval_attached=false）修复：Ask 检索管线已附上（答案带真实 [M1]/[M2] 引用，V11B s12 3/0）；citation pills 括号错配修复（transcript "M1" vs extract "[M1]"）；13.citation-drawer 按 PSD 4.2 补齐 shell 命令桥（CoreSession 携 CommandBus→run_shell 订阅→AppMsg 转发）——GAction 从 pill 按钮查找返回 "Action does not exist"，总线为权威路径，V13C 实证转绿。applog-scan 对第二发 GTK/ATSPI 内部断言 gtk_widget_measure(for_size≥-1) 扩白名单（src 无调用点，抽屉首映射时 a11y 探测触发，与既有 grab_focus 条目同类显式记录）。终验链条：V13D s12_ask 7/0 → V13 全批 53/0。延续线：15/21 → 37/11 → 43/5 → 46/2 → 47/0 → 52/1 → **53/0**（+5 断言：s12 三发 + s13 drawer + s14 abstention 扩容）。
 
 ## 2. 本轮完成：s05 spin 案全破（六重假象层层剥开）
 
