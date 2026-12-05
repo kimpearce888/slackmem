@@ -1,10 +1,10 @@
 # SlackMem 1.0.0 — E2E QA 报告
 
-**日期：** 2026-12-05（v9）· **被测构建：** `dist/slackmem_1.0.0-1_amd64.deb` + `dist/SlackMem-1.0.0-x86_64.AppImage`（build14 重打包，内含 P3-5 修复位 a7fb46b8，"evidence skipped: no database host" 特征串验证）· **运行方式：** 单次调用批处理，每场景独立 fresh 沙箱 + Xvfb 虚拟会话 + 场景后截图取证
+**日期：** 2026-12-05（v10）· **被测构建：** `dist/slackmem_1.0.0-1_amd64.deb` + `dist/SlackMem-1.0.0-x86_64.AppImage`（build14 重打包，内含 P3-5 修复位 a7fb46b8，"evidence skipped: no database host" 特征串验证）· **运行方式：** 单次调用批处理，每场景独立 fresh 沙箱 + Xvfb 虚拟会话 + 场景后截图取证
 
 ## 1. 结论
 
-**47 断言 / 0 败（按最新一轮逐场景证据：V9 全量 46/2，其两败经 V10 全部闭环——s04 4/0（V10E，门验证重构）、s19 4/0（V10A，瞬态复绿）。** v8 已将 v5 以来唯一持续败项 s05 spin 破案转绿（4/0），本轮把剩余两发新败项也全部闭环：s04 真因 = 动态门记录归属 s12 而其不在默认批次，重构为合成探针直证；s19 = 瞬态。延续线：15/21 → 37/11 → 43/5 → 46/1 → 46/2 → **47/0**。
+**52 过 / 1 败（53 断言，V12 全批次含 s12_ask 首次入列）。本轮完成 app 侧 P1（retrieval_attached=false）修复：Ask 检索管线已附上（答案带真实 [M1]/[M2] 引用）、citation pills 已渲染（V11B s12_ask 3/0）——QA 侧两发旧败项（s04 门探针、s19 瞬态）维持全绿。唯一败项 = 13.citation-drawer（pill 点击→抽屉未开）：探针证实 pill 点击执行、GAction 激活返回 "Action does not exist"，已按 PSD 4.2 实现 shell 命令桥（bus 订阅→AppMsg 转发），桥接验证在最终复跑中。延续线：15/21 → 37/11 → 43/5 → 46/1 → 46/2 → 47/0 → 52/1（+5 断言：s12 三发 + s13 + s14 abstention 扩容）。
 
 ## 2. 本轮完成：s05 spin 案全破（六重假象层层剥开）
 
