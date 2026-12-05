@@ -39,6 +39,13 @@ install -m644 packaging/deb/io.slackmem.SlackMem.desktop \
     "$APP_DIR/usr/share/applications/$APP_ID.desktop"
 install -m644 packaging/icon/io.slackmem.SlackMem.svg \
     "$APP_DIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+# linuxdeploy aborts before writing the output AppImage when .DirIcon is
+# missing (its stderr shows `ERROR: <AppDir>/.DirIcon`, yet the run still
+# prints the squashfs/success blurbs — builds 4-8 all silently shipped the
+# stale dist file). It also requires a RASTER icon here: an SVG .DirIcon
+# fails with `Problem: .DirIcon is an SVG image`. Install the generated
+# PNG as .DirIcon (a real file, per the AppImage spec).
+install -m644 packaging/icon/io.slackmem.SlackMem.png "$APP_DIR/.DirIcon"
 
 export LINUXDEPLOY_OUTPUT_APPIMAGE="dist/SlackMem-1.0.0-x86_64.AppImage"
 export UPDATE_INFORMATION="gh-releases-zsync|kimpearce888/slackmem|latest|SlackMem-*-x86_64.AppImage.zsync"

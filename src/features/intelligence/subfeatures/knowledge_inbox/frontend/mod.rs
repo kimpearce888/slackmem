@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use gtk4::prelude::*;
 use gtk4::{glib, Button, Label};
+use tracing::{info, warn};
 
 use crate::core::communication::{CommandBus, UiCommand};
 use crate::core::shared_services::database_host::DatabaseHost;
@@ -95,12 +96,18 @@ fn card_widget(card: &InboxCard, state: &Arc<InboxState>, refresh: std::rc::Rc<d
         let host_slot = Arc::clone(&state.host_slot);
         let refresh = std::rc::Rc::clone(&refresh);
         resolve.connect_clicked(move |_| {
+            info!(item_id, "inbox resolve clicked");
             let host_slot = Arc::clone(&host_slot);
             let refresh = std::rc::Rc::clone(&refresh);
             glib::spawn_future_local(async move {
                 if let Some(host) = host_slot.get().cloned() {
-                    let _ = set_item_status(&host, item_id, STATUS_RESOLVED);
+                    match set_item_status(&host, item_id, STATUS_RESOLVED) {
+                        Ok(()) => info!(item_id, "resolve persisted"),
+                        Err(error) => warn!(item_id, %error, "resolve persist failed"),
+                    }
                     refresh();
+                } else {
+                    warn!(item_id, "resolve skipped: no database host");
                 }
             });
         });
@@ -109,27 +116,60 @@ fn card_widget(card: &InboxCard, state: &Arc<InboxState>, refresh: std::rc::Rc<d
         let host_slot = Arc::clone(&state.host_slot);
         let refresh = std::rc::Rc::clone(&refresh);
         dismiss.connect_clicked(move |_| {
+            info!(item_id, "inbox dismiss clicked");
             let host_slot = Arc::clone(&host_slot);
             let refresh = std::rc::Rc::clone(&refresh);
             glib::spawn_future_local(async move {
                 if let Some(host) = host_slot.get().cloned() {
-                    let _ = set_item_status(&host, item_id, STATUS_DISMISSED);
+                    match set_item_status(&host, item_id, STATUS_DISMISSED) {
+                        Ok(()) => info!(item_id, "dismiss persisted"),
+                        Err(error) => warn!(item_id, %error, "dismiss persist failed"),
+                    }
                     refresh();
+                } else {
+                    warn!(item_id, "dismiss skipped: no database host");
                 }
             });
         });
     }
     {
+        let host_slot = Arc::clone(&state.host_slot);
         let commands = state.commands.clone();
         let channel_id = card.row.channel_id.clone();
         let thread_ts = card.row.thread_ts.clone();
         evidence.connect_clicked(move |button| {
-            commands.publish(UiCommand::OpenThreadDrawer {
-                workspace_id: String::new(),
-                channel_id: channel_id.clone(),
-                thread_ts: Some(thread_ts.clone()),
-            });
+            // Reveal the drawer immediately; the thread content follows
+            // once the workspace identity resolves. The old publish used
+            // an empty workspace id, and `load_thread_chunks(host, "", …)`
+            // matched zero rows — the drawer opened with an empty stack
+            // (QA diag s0p).
+            info!(item_id, "inbox evidence clicked");
             let _ = button.activate_action("open-thread-drawer", None);
+            let host_slot = Arc::clone(&host_slot);
+            let commands = commands.clone();
+            let channel_id = channel_id.clone();
+            let thread_ts = thread_ts.clone();
+            // The workspace resolve is a BLOCKING SQLite read that must
+            // stay off the main thread: inside spawn_future_local it
+            // froze the main loop behind the extraction worker's write
+            // transactions, delaying the drawer reveal past the QA
+            // assertion window (diag s0p2: sidebar still closed 3s
+            // after the click). The command bus is a tokio broadcast —
+            // thread-safe to publish from here.
+            std::thread::spawn(move || {
+                let Some(host) = host_slot.get().cloned() else {
+                    warn!(item_id, "evidence skipped: no database host");
+                    return;
+                };
+                match resolve_identity(&host) {
+                    Ok((workspace_id, _me)) => commands.publish(UiCommand::OpenThreadDrawer {
+                        workspace_id,
+                        channel_id,
+                        thread_ts: Some(thread_ts),
+                    }),
+                    Err(error) => warn!(item_id, %error, "evidence workspace resolve failed"),
+                }
+            });
         });
     }
     row_box
@@ -328,6 +368,14 @@ pub fn build_knowledge_inbox(state: &Arc<InboxState>) -> gtk4::Widget {
         let cards_box = cards_box.downgrade();
         let empty_label = empty_label.downgrade();
         let filter_row = filter_row.downgrade();
+        // Change detection: the tick re-queries the OPEN row set and only
+        // rebuilds when it actually changed. Rebuilding identical widgets
+        // every 10s destroyed live a11y targets mid-interaction — AT-SPI
+        // do_action on a just-destroyed button returns True with no
+        // handler run (QA: CLICKED Evidence, zero handler logs).
+        let last_key: std::rc::Rc<std::cell::RefCell<Option<Vec<(i64, String)>>>> =
+            std::rc::Rc::new(std::cell::RefCell::new(None));
+        let probe_key = std::rc::Rc::clone(&last_key);
         glib::timeout_add_seconds_local(10, move || {
             match (
                 state.upgrade(),
@@ -343,7 +391,28 @@ pub fn build_knowledge_inbox(state: &Arc<InboxState>) -> gtk4::Widget {
                     Some(empty_label),
                     Some(filter_row),
                 ) => {
-                    refresh_cards(&state, &filter, &cards_box, &empty_label, &filter_row);
+                    let mut unchanged = false;
+                    if let Some(host) = state.host_slot.get().cloned() {
+                        if let Ok((workspace, _me)) = resolve_identity(&host) {
+                            if let Ok(rows) =
+                                load_inbox_items(&host, &workspace, &[STATUS_OPEN], &[])
+                            {
+                                let key: Vec<(i64, String)> = rows
+                                    .iter()
+                                    .map(|row| (row.id, row.status.clone()))
+                                    .collect();
+                                let mut seen = probe_key.borrow_mut();
+                                if seen.as_ref() == Some(&key) {
+                                    unchanged = true;
+                                } else {
+                                    *seen = Some(key);
+                                }
+                            }
+                        }
+                    }
+                    if !unchanged {
+                        refresh_cards(&state, &filter, &cards_box, &empty_label, &filter_row);
+                    }
                     glib::ControlFlow::Continue
                 }
                 _ => glib::ControlFlow::Break,

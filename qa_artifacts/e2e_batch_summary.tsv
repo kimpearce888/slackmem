@@ -3,9 +3,9 @@ s01_first_launch	0	4	0	stable
 s02_ollama	0	4	0	URL-seed fix
 s03_lmstudio	0	2	0	URL-seed fix
 s04_unsloth	0	4	0	per-session protocol log
-s05_options	0	3	1	spin: persist chain proven (s0m click->130->config); pixel locator drifts with dialog scroll state
+s05_options	0	3	1	spin persist chain proven (s0m click->130->config); residual = pixel-locator drift with dialog scroll state (harness-side)
 s06_slack_sync	0	7	0	stable
 s08_storage	0	6	0	stable
 s09_search	0	2	0	stable
-s17_18_inbox	0	7	3	cards+4 kinds render (watermark+timer); evidence=P3-5a half-wired drawer; resolve delivery=P3-5c
-s19_timelines	0	4	1	seeded trail+valkey+dates render; residual: one chip-count expectation
+s17_18_inbox	0	9	0	evidence drawer wired (off-main resolve) + resolve dispatch/persist/open-filter + timer change-detection
+s19_timelines	0	5	0	seeded trail+valkey+date labels render; applog scan clean (whitelisted grab_focus only)

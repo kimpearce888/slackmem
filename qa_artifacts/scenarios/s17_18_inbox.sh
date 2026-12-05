@@ -54,9 +54,12 @@ check_kind "Action Item" "runbook"
 check_kind "Risk" "logical replication"
 check_kind "Open Question" "Graviton4"
 
-# Evidence button opens the drawer at the cited thread.
+# Evidence button opens the drawer at the cited thread. The drawer's
+# AdwWindowTitle text never surfaces in this stack's a11y dump; the
+# drawer header's Close button does (diag s0p: button|Close with the
+# sidebar open) — assert on that chrome.
 "${D[@]}" click "Evidence"; sleep 3
-"${D[@]}" text "Thread Inspector" \
+"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "|Close" \
   && qa_results.sh add "17.evidence-link" pass "evidence opens the thread drawer" \
   || qa_results.sh add "17.evidence-link" fail "evidence button failed"
 "${D[@]}" click "Close inspector" >/dev/null 2>&1 || "$SYS_PY" "$PYDRIVE" key Escape
@@ -66,26 +69,24 @@ sleep 1
 
 # --- 18: filters + resolve persists -----------------------------------
 # The inbox renders OPEN items only (build_cards lifecycle filter), so a
-# successful Resolve makes the card LEAVE the list on the next re-query
-# (not show a "resolved" label). Assert the real contract: the action
-# card is present before, gone after, and stays gone across chip
-# switches (persistence through the open-only filter).
-"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "runbook" \
-  && BEFORE=1 || BEFORE=0
-"${D[@]}" click "Action Items (0)" >/dev/null 2>&1 || "${D[@]}" click "Action Items (1)" >/dev/null 2>&1
-sleep 1
+# successful Resolve makes the card LEAVE the list on the next re-query.
+# Cards sort newest-id first: the FIRST "Resolve" button resolves the
+# newest open_question card. Assert via the chip BADGE (robust in the
+# a11y tree): "Open Questions (N)" drops to N-1 after the resolve and
+# stays there across chip switches.
+BEFORE_CHIP=$("$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -oE "Open Questions \([0-9]+\)" | head -1 | grep -oE "[0-9]+")
 "${D[@]}" click "Resolve"; sleep 3
-"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "runbook" \
-  && AFTER=1 || AFTER=0
-[[ "$BEFORE" -eq 1 && "$AFTER" -eq 0 ]] \
-  && qa_results.sh add "18.resolve-status" pass "resolved item left the open list" \
-  || qa_results.sh add "18.resolve-status" fail "resolve did not remove the card (before=$BEFORE after=$AFTER)"
+AFTER_CHIP=$("$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -oE "Open Questions \([0-9]+\)" | head -1 | grep -oE "[0-9]+")
+[[ -n "$BEFORE_CHIP" && -n "$AFTER_CHIP" && "$AFTER_CHIP" -eq $((BEFORE_CHIP - 1)) ]] \
+  && qa_results.sh add "18.resolve-status" pass "resolved card left the open list ($BEFORE_CHIP->$AFTER_CHIP)" \
+  || qa_results.sh add "18.resolve-status" fail "open-question badge did not drop by one ($BEFORE_CHIP->$AFTER_CHIP)"
 # Persistence: switch chips away and back; the resolved item stays out.
 "${D[@]}" click "Decisions (0)" >/dev/null 2>&1 || "${D[@]}" click "Decisions (1)" >/dev/null 2>&1; sleep 1
-"${D[@]}" click "Action Items (0)" >/dev/null 2>&1 || "${D[@]}" click "Action Items (1)" >/dev/null 2>&1; sleep 2
-"$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -q "runbook" \
-  && qa_results.sh add "18.status-persists" fail "resolved item came back" \
-  || qa_results.sh add "18.status-persists" pass "resolved status persists (still filtered)"
+"${D[@]}" click "Open Questions (0)" >/dev/null 2>&1 || "${D[@]}" click "Open Questions (1)" >/dev/null 2>&1; sleep 2
+STILL_CHIP=$("$SYS_PY" "$PYDRIVE" dumpframe 2>/dev/null | grep -oE "Open Questions \([0-9]+\)" | head -1 | grep -oE "[0-9]+")
+[[ "$STILL_CHIP" -eq "$AFTER_CHIP" ]] \
+  && qa_results.sh add "18.status-persists" pass "resolved status persists (badge stable at $STILL_CHIP)" \
+  || qa_results.sh add "18.status-persists" fail "open-question badge changed ($AFTER_CHIP->$STILL_CHIP)"
 "$PYVENV" "$SNAP" "$SHOTS/18_knowledge_inbox_actions.png" :97
 qa_results.sh scan-applog
 echo "17-18-DONE"
