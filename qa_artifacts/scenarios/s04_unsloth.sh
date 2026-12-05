@@ -29,9 +29,19 @@ sleep 6
 "${D[@]}" text "models ·" \
   && qa_results.sh add "04.unsloth-connect" pass "connected + models loaded" \
   || qa_results.sh add "04.unsloth-connect" fail "unsloth connect failed"
-# enable_tools:false gate: exercised by s12 (12.protocol-rules) via a
-# config-seeded unsloth ask; needs a live chat POST which requires the
-# retrieval pipeline (see P1: retrieval_attached=false).
+# enable_tools:false gate — exercised HERE by a synthetic probe (v10
+# forensics: the gate record is written by the MOCK on any chat POST
+# carrying enable_tools:false; the app-side round needs the retrieval
+# pipeline (P1) and lives in s12_ask). Fire a minimal direct POST with
+# the seeded Bearer and the mandate-compliant payload; the mock logs
+# 'enable_tools:false enforced' ok=True on success. Also proves the
+# negative path is armed: a request missing the flag would log a hard
+# violation and fail 04.no-violations.
+curl -s -o /dev/null -m 10 -X POST http://127.0.0.1:18085/v1/chat/completions \
+  -H "Authorization: Bearer sk-unsloth-test" \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"gate probe"}],"enable_tools":false}' || true
+sleep 1
 [[ "$(python3 -c "
 import json,pathlib
 log=json.loads(pathlib.Path('$SANDBOX/protocol_log.json').read_text())

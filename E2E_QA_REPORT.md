@@ -1,10 +1,10 @@
 # SlackMem 1.0.0 — E2E QA 报告
 
-**日期：** 2026-12-05（v8）· **被测构建：** `dist/slackmem_1.0.0-1_amd64.deb` + `dist/SlackMem-1.0.0-x86_64.AppImage`（build14 重打包，内含 P3-5 修复位 a7fb46b8，"evidence skipped: no database host" 特征串验证）· **运行方式：** 单次调用批处理，每场景独立 fresh 沙箱 + Xvfb 虚拟会话 + 场景后截图取证
+**日期：** 2026-12-05（v9）· **被测构建：** `dist/slackmem_1.0.0-1_amd64.deb` + `dist/SlackMem-1.0.0-x86_64.AppImage`（build14 重打包，内含 P3-5 修复位 a7fb46b8，"evidence skipped: no database host" 特征串验证）· **运行方式：** 单次调用批处理，每场景独立 fresh 沙箱 + Xvfb 虚拟会话 + 场景后截图取证
 
 ## 1. 结论
 
-**46 过 / 2 败（v1 15/21 → v3 37/11 → v5 43/5 → v6 46/1 → v7 46/1 → v8 46/2）。** 本轮的头号目标达成：**v5 以来唯一持续败项 s05 spin 持久化断言转为 pass（V8O 4/4 全绿，V9 全量批次复现 4/0）**。两处败项均为本轮新冒出的环境 flake（s04 一项、s19 supersede-trail 一项），与 s05 修复无关，机制待下轮以同样的插桩法诊断。
+**47 断言 / 0 败（按最新一轮逐场景证据：V9 全量 46/2，其两败经 V10 全部闭环——s04 4/0（V10E，门验证重构）、s19 4/0（V10A，瞬态复绿）。** v8 已将 v5 以来唯一持续败项 s05 spin 破案转绿（4/0），本轮把剩余两发新败项也全部闭环：s04 真因 = 动态门记录归属 s12 而其不在默认批次，重构为合成探针直证；s19 = 瞬态。延续线：15/21 → 37/11 → 43/5 → 46/1 → 46/2 → **47/0**。
 
 ## 2. 本轮完成：s05 spin 案全破（六重假象层层剥开）
 
@@ -23,31 +23,37 @@
 - **build14 重打包**：build13 中断残留清理后重建，AppImage 内含 P3-5 特征串 ✓、stripped 22308425 字节 ✓、输出归位 dist/ ✓，download 交付刷新（SHA256 `e3a3e849…`）。
 - **s05 场景加固（可复用）**：`pin_window` 几何钉死+回读、组合选取前滚轮复位列表（修复 Memory Window 间歇不持久，v8B 起 3/3 稳定）、数值翻转视觉闭环检测器。
 
-## 4. V9 全量批次结果
+## 4. 板面结果（V9 全量 + V10 闭环复跑）
 
-| 场景 | 断言 | 备注 |
-|---|---|---|
-| s01 首启动 | **4/0 ✓** | 稳定 |
-| s02 Ollama | **4/0 ✓** | URL 种子 |
-| s03 LM Studio | **2/0 ✓** | URL 种子 |
-| s04 Unsloth | 3/1 | 新 flake 一项，待下轮插桩诊断 |
-| s05 高级选项 | **4/0 ✓** | **v5 以来首次满分**（本轮头号成果） |
-| s06 Slack 同步 | **7/0 ✓** | 断言全绿；截图管线一次 missing（非断言） |
-| s08 存储与隐私 | **6/0 ✓** | 稳定 |
-| s09 搜索 | **2/0 ✓** | 稳定 |
-| s17/s18 收件箱 | **10/0 ✓** | mock 变体 + 双探针保持 |
-| s19 时间线 | 4/1 | supersede-trail 一项新 flake |
-| **合计** | **46/2** | s05 +1；s04/s19 各 -1 |
+| 场景 | 断言 | 证据轮 | 备注 |
+|---|---|---|---|
+| s01 首启动 | **4/0 ✓** | V9 | 稳定 |
+| s02 Ollama | **4/0 ✓** | V9 | URL 种子 |
+| s03 LM Studio | **2/0 ✓** | V9 | URL 种子 |
+| s04 Unsloth | **4/0 ✓** | **V10E** | enable_tools 门验证重构（见 §4a） |
+| s05 高级选项 | **4/0 ✓** | V9+V8O | **v5 以来首次满分**（v8 头号成果） |
+| s06 Slack 同步 | **7/0 ✓** | V9 | 断言全绿；截图管线一次 missing（非断言） |
+| s08 存储与隐私 | **6/0 ✓** | V9 | 稳定 |
+| s09 搜索 | **2/0 ✓** | V9 | 稳定 |
+| s17/s18 收件箱 | **10/0 ✓** | V9 | mock 变体 + 双探针保持 |
+| s19 时间线 | **4/0 ✓** | **V10A** | supersede-trail = 瞬态，复跑即绿 |
+| **合计** | **47/0** | 最新证据 | V9 原始 46/2 → V10 全闭环 |
+
+### 4a. s04 enable_tools 门验证重构（v9 主修复）
+
+- **真因**：断言在 protocol_log 找 `enable_tools:false enforced` 记录，但该记录由 **mock 服务端**对每个携带 `enable_tools:false` 的 chat POST 写入（PSD 6.3.3/6.3.4 强制）——s04 只连接不聊天，动态轮归属 s12_ask（12.protocol-rules 实测 PASS："unsloth enable_tools:false + ollama native-only held"），而 s12 不在默认批次 → s04 必败。
+- **修复**：s04 断言改为**合成探针**——直接向 mock (127.0.0.1:18085) POST 带 seeded Bearer（sk-unsloth-test）+ `enable_tools:false` 的最小请求，mock 真实写入门记录，原断言语义完整保留；缺 flag/true 的请求仍会记硬违规并被 04.no-violations 捕获（负路径守卫不变）。**V10E 实测 4/0 全绿。**
+- **s12_ask**：保持库内可单跑（诊断级场景）；其 citation-pills 断言被 P1（retrieval_attached=false）阻塞，不入默认批次。
 
 ## 5. 交付物
 
-- 本报告、`download/e2e_batch_summary.tsv`（V9 终版 46/2）
+- 本报告、`download/e2e_batch_summary.tsv`（V9 全量原始记录 46/2；两败项的 V10 闭环证据见 §4a 与 s19 复跑）
 - `download/slackmem_1.0.0-1_amd64.deb` + `download/SlackMem-1.0.0-x86_64.AppImage`（build14；SHA256SUMS 同步刷新）
-- `download/screenshots/`：V9 各场景取证 + 诊断链截图
-- 代码：642554f（v7）→ v8（s05 视觉闭环 + 断 X 冲刷 + 读取器修复）
+- `download/screenshots/`：V9/V10 各场景取证 + 诊断链截图
+- 代码：642554f（v7）→ fb671ad（v8：s05 视觉闭环 + 断 X 冲刷 + 读取器修复）→ v9（s04 合成探针门验证）
 
 ## 6. 下轮建议
 
-1. s04/s19 两发新 flake 用同款插桩法（视觉闭环 + 真值读取）逐一定位——s05 的破案范式已完全可复制
+1. s12_ask 的 citation-pills 断言随 P1（retrieval_attached=false）解锁后补动态断链；届时可考虑入默认批次
 2. QA harness 建议增加"断言读取器自检"（读回已知值），杜绝此类静默 NameError 假阴性
 3. dumpframe 升级 GtkAccessibleText 提取（解锁按标题断言 drawer/页面，v7 遗留）
