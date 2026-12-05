@@ -29,12 +29,17 @@ jobs:
       - name: build cache
         uses: Swatinem/rust-cache@v2
 
+      - name: install cargo-deb (prebuilt)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+
       - name: install packaging deps
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-4-dev libadwaita-1-dev libsecret-1-dev \
-            cargo-deb desktop-file-utils file
+            desktop-file-utils file
 
       - name: verification gate (policy + tests)
         run: ./scripts/verify.sh
@@ -67,10 +72,15 @@ jobs:
             echo
             echo "Built from commit ${GITHUB_SHA} (tag ${TAG})."
           } > /tmp/release-body.md
-          gh release create "$TAG" --verify-tag \
-            --title "SlackMem ${VER}" \
-            --notes-file /tmp/release-body.md
-          gh release upload "$TAG" \
+          # idempotent: edit instead of fail when the release already
+          # exists (e.g. created out-of-band with locally verified bits)
+          gh release view "$TAG" >/dev/null 2>&1 \
+            && gh release edit "$TAG" --title "SlackMem ${VER}" \
+                 --notes-file /tmp/release-body.md \
+            || gh release create "$TAG" --verify-tag \
+                 --title "SlackMem ${VER}" \
+                 --notes-file /tmp/release-body.md
+          gh release upload "$TAG" --clobber \
             dist/slackmem_*.deb \
             dist/SlackMem-*-x86_64.AppImage \
             dist/SHA256SUMS.txt

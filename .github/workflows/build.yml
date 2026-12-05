@@ -25,12 +25,17 @@ jobs:
       - name: build cache
         uses: Swatinem/rust-cache@v2
 
+      - name: install cargo-deb (prebuilt)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+
       - name: install packaging deps
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-4-dev libadwaita-1-dev libsecret-1-dev \
-            cargo-deb desktop-file-utils file
+            desktop-file-utils file
 
       - name: verification gate (policy + tests)
         run: ./scripts/verify.sh
