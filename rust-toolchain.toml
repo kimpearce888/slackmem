@@ -1,6 +1,2 @@
 [toolchain]
-# Pinned per AGENTS.md Toolchain Locking Rule after P1-01 verified dependency
-# resolution and generated Cargo.lock.
 channel = "1.100.1"
-components = ["rustfmt", "clippy"]
-profile = "minimal"

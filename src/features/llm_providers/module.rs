@@ -562,6 +562,10 @@ struct ProviderUiInfo {
     label: String,
     requires_key: bool,
     optional_key: bool,
+    // Read back by the preferences UI in upcoming provider-status work;
+    // written today so the connect flow can branch on it (clippy dead_code
+    // exempted with this rationale, see E2E_QA_REPORT.md).
+    #[allow(dead_code)]
     key_configured: bool,
     default_url: &'static str,
     handle: Arc<dyn LlmProvider>,

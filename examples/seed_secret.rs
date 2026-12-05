@@ -10,7 +10,10 @@ async fn main() {
     let value = args.next().expect("usage: seed_secret <key> <value>");
     let keyring = oo7::Keyring::new().await.expect("keyring");
     let attrs: HashMap<String, String> = HashMap::from([
-        ("application".to_string(), "io.slackmem.SlackMem".to_string()),
+        (
+            "application".to_string(),
+            "io.slackmem.SlackMem".to_string(),
+        ),
         ("key".to_string(), key.clone()),
     ]);
     keyring

@@ -144,10 +144,8 @@ fn main() {
             // backend). The tokio runtime keeps driving module tasks (event
             // bus consumers, websocket sync, …) on its worker threads.
             info!("launching GUI shell");
-            let gui_result = core::application::gui_shell::run_shell(
-                session.plan,
-                session.commands,
-            );
+            let gui_result =
+                core::application::gui_shell::run_shell(session.plan, session.commands);
 
             runtime.block_on(session.registry.stop_all());
             info!("SlackMem shut down cleanly");

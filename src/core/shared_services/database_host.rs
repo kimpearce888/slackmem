@@ -27,8 +27,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
-use tracing::info;
 use thiserror::Error;
+use tracing::info;
 
 use crate::core::module_registry::ModuleMigration;
 use crate::core::shared_services::secrets::{DB_MASTER_KEY, SecretStore, SecretValue};
@@ -103,18 +103,18 @@ pub async fn ensure_master_key(
             // every restart with "file is not a database" (QA-found).
             // When the two disagree, the valid keyfile wins and the store
             // is brought back in line.
-            if let Some(hex) = read_keyfile(data_dir) {
-                if hex != value.expose() {
-                    info!(
-                        data_dir = %data_dir.display(),
-                        "secret-store key differs from keyfile mirror; adopting keyfile"
-                    );
-                    secrets
-                        .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
-                        .await
-                        .map_err(|err| StorageError::Secret(err.to_string()))?;
-                    return Ok(hex);
-                }
+            if let Some(hex) = read_keyfile(data_dir)
+                && hex != value.expose()
+            {
+                info!(
+                    data_dir = %data_dir.display(),
+                    "secret-store key differs from keyfile mirror; adopting keyfile"
+                );
+                secrets
+                    .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
+                    .await
+                    .map_err(|err| StorageError::Secret(err.to_string()))?;
+                return Ok(hex);
             }
             // Mirror into the keyfile so an in-memory-backend boot of the
             // same data directory can still decrypt.
@@ -128,37 +128,37 @@ pub async fn ensure_master_key(
              refusing to regenerate over an existing database"
                 .into(),
         )),
-            None => match read_keyfile(data_dir) {
-                Some(hex) => {
-                    // Keyring lost/absent but the mirror matches the database:
-                    // restore it into the Secret Service for future boots.
-                    info!(
-                        data_dir = %data_dir.display(),
-                        "db master key adopted from keyfile mirror"
-                    );
-                    secrets
-                        .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
-                        .await
-                        .map_err(|err| StorageError::Secret(err.to_string()))?;
-                    Ok(hex)
-                }
-                None => {
-                    info!(
-                        data_dir = %data_dir.display(),
-                        "db master key minted (no secret and no keyfile)"
-                    );
-                    let mut bytes = [0u8; 32];
-                    getrandom::fill(&mut bytes)
-                        .map_err(|err| StorageError::Config(format!("CSPRNG failure: {err}")))?;
-                    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-                    secrets
-                        .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
-                        .await
-                        .map_err(|err| StorageError::Secret(err.to_string()))?;
-                    write_keyfile(data_dir, &hex)?;
-                    Ok(hex)
-                }
-            },
+        None => match read_keyfile(data_dir) {
+            Some(hex) => {
+                // Keyring lost/absent but the mirror matches the database:
+                // restore it into the Secret Service for future boots.
+                info!(
+                    data_dir = %data_dir.display(),
+                    "db master key adopted from keyfile mirror"
+                );
+                secrets
+                    .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
+                    .await
+                    .map_err(|err| StorageError::Secret(err.to_string()))?;
+                Ok(hex)
+            }
+            None => {
+                info!(
+                    data_dir = %data_dir.display(),
+                    "db master key minted (no secret and no keyfile)"
+                );
+                let mut bytes = [0u8; 32];
+                getrandom::fill(&mut bytes)
+                    .map_err(|err| StorageError::Config(format!("CSPRNG failure: {err}")))?;
+                let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+                secrets
+                    .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))
+                    .await
+                    .map_err(|err| StorageError::Secret(err.to_string()))?;
+                write_keyfile(data_dir, &hex)?;
+                Ok(hex)
+            }
+        },
     }
 }
 

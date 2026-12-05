@@ -159,16 +159,15 @@ impl ApplicationManager {
         let keyfile = self.paths.data_dir.join("db_master_key.hex");
         if let Ok(raw) = std::fs::read_to_string(&keyfile) {
             let hex = raw.trim().to_string();
-            let valid =
-                hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit());
+            let valid = hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit());
             if valid {
-                if let Some(existing) = self.secrets.get(DB_MASTER_KEY).await? {
-                    if existing.expose() != hex {
-                        info!(
-                            keyfile = %keyfile.display(),
-                            "secret-store key differs from keyfile mirror; adopting keyfile"
-                        );
-                    }
+                if let Some(existing) = self.secrets.get(DB_MASTER_KEY).await?
+                    && existing.expose() != hex
+                {
+                    info!(
+                        keyfile = %keyfile.display(),
+                        "secret-store key differs from keyfile mirror; adopting keyfile"
+                    );
                 }
                 self.secrets
                     .set(DB_MASTER_KEY, SecretValue::new(hex.clone()))

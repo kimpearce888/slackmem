@@ -31,16 +31,13 @@ fn main() {
                 .expect("read urandom");
             let minted: String = buf.iter().map(|b| format!("{b:02x}")).collect();
             std::fs::write(&key_path, &minted).expect("write keyfile");
-            std::fs::set_permissions(
-                &key_path,
-                std::fs::Permissions::from_mode(0o600),
-            )
-            .expect("keyfile perms");
+            std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))
+                .expect("keyfile perms");
             minted
         }
     };
 
-    let mut conn = Connection::open(&db_path).expect("open memory.db");
+    let conn = Connection::open(&db_path).expect("open memory.db");
     conn.execute_batch(&format!("PRAGMA key = \"x'{key}'\";"))
         .expect("PRAGMA key");
     conn.execute_batch("SELECT count(*) FROM sqlite_master;") // force decrypt
@@ -72,8 +69,7 @@ fn main() {
     if existing > 0 {
         println!("workspaces already populated ({existing})");
     }
-    let mut stmt = conn
-        .prepare("SELECT workspace_id, COUNT(*) FROM messages GROUP BY workspace_id");
+    let stmt = conn.prepare("SELECT workspace_id, COUNT(*) FROM messages GROUP BY workspace_id");
     if let Ok(mut stmt) = stmt {
         let rows: Vec<String> = stmt
             .query_map([], |r| {
