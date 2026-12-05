@@ -1,0 +1,76 @@
+name: release
+
+# Versioned release: triggered by pushing a v* tag (e.g. v1.0.0).
+# Builds both packages on a clean ubuntu-24.04 runner, smoke-tests the
+# .deb, then publishes a GitHub Release with:
+#   - slackmem_<ver>_amd64.deb
+#   - SlackMem-1.0.0-x86_64.AppImage
+#   - SHA256SUMS.txt
+# The release notes combine packaging/release-notes.md with the freshly
+# computed SHA-256 checksums, so the published checksums always match the
+# published artifacts.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: build cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: install packaging deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libadwaita-1-dev libsecret-1-dev \
+            cargo-deb desktop-file-utils file
+
+      - name: verification gate (policy + tests)
+        run: ./scripts/verify.sh
+
+      - name: build .deb + .AppImage + SHA256SUMS
+        run: ./scripts/build_packages.sh
+
+      - name: smoke — deb installs and desktop entry validates
+        run: |
+          sudo dpkg -i dist/slackmem_*.deb \
+            || { sudo apt-get update && sudo apt-get -f install -y; }
+          test -x /usr/bin/slackmem
+          desktop-file-validate /usr/share/applications/io.slackmem.SlackMem.desktop
+          test -f /usr/share/metainfo/io.slackmem.SlackMem.metainfo.xml
+
+      - name: publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          {
+            cat packaging/release-notes.md
+            echo
+            echo "## SHA-256 checksums"
+            echo
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "Built from commit ${GITHUB_SHA} (tag ${TAG})."
+          } > /tmp/release-body.md
+          gh release create "$TAG" --verify-tag \
+            --title "SlackMem ${VER}" \
+            --notes-file /tmp/release-body.md
+          gh release upload "$TAG" \
+            dist/slackmem_*.deb \
+            dist/SlackMem-*-x86_64.AppImage \
+            dist/SHA256SUMS.txt

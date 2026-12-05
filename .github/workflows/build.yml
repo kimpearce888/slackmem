@@ -1,0 +1,57 @@
+name: build
+
+# CI gate: policy checks + tests + both packages build from a clean runner,
+# on every push to main and every PR. Artifacts are uploaded but NOT
+# released — releases happen only through release.yml on a v* tag.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "qa_artifacts/**"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: build cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: install packaging deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libadwaita-1-dev libsecret-1-dev \
+            cargo-deb desktop-file-utils file
+
+      - name: verification gate (policy + tests)
+        run: ./scripts/verify.sh
+
+      - name: build .deb + .AppImage + SHA256SUMS
+        run: ./scripts/build_packages.sh
+
+      - name: smoke — deb installs and desktop entry validates
+        run: |
+          sudo dpkg -i dist/slackmem_*.deb \
+            || { sudo apt-get update && sudo apt-get -f install -y; }
+          test -x /usr/bin/slackmem
+          desktop-file-validate /usr/share/applications/io.slackmem.SlackMem.desktop
+          test -f /usr/share/metainfo/io.slackmem.SlackMem.metainfo.xml
+
+      - name: upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

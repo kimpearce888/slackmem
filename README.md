@@ -7,7 +7,7 @@ SlackMem is a 100% local, privacy-preserving native Linux desktop application th
 | Field | Value |
 | :--- | :--- |
 | Product | SlackMem |
-| Platform | Linux x86_64 & aarch64 (Wayland & X11) |
+| Platform | Linux x86_64 releases (Wayland & X11); aarch64 supported for source builds |
 | Language / GUI | Rust (Edition 2024) · Relm4 0.11 / GTK4 / Libadwaita |
 | Storage | SQLite + AES-256 SQLCipher (single encrypted file) |
 | Search | SQLite FTS5 (BM25) + USearch HNSW (in-process Qwen3 embeddings) |

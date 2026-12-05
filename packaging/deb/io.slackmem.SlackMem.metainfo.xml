@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: ships in the .deb (usr/share/metainfo/) and inside
+     the AppImage (usr/share/metainfo/) so software centers can present
+     SlackMem with a description, icon, screenshots and release notes. -->
+<component type="desktop-application">
+  <id>io.slackmem.SlackMem</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>SlackMem</name>
+  <summary>Local-first, API-less AI Slack memory and knowledge platform</summary>
+  <description>
+    <p>
+      SlackMem is a local-first Slack knowledge base. It ingests workspace
+      archives into an encrypted SQLCipher store, builds a hybrid
+      lexical + vector search index, and answers questions over the archive
+      through a GTK4/Libadwaita desktop shell.
+    </p>
+    <p>
+      All data stays on disk under the user's XDG directories. No Slack API
+      tokens, no cloud sync, no telemetry: the network is used only for the
+      optional user-configured LLM endpoints, and evidence is skipped when
+      no database host is configured.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.slackmem.SlackMem.desktop</launchable>
+  <developer_name>SlackMem maintainers</developer_name>
+  <update_contact>maintainers@slackmem.io</update_contact>
+  <url type="homepage">https://github.com/kimpearce888/slackmem</url>
+  <url type="bugtracker">https://github.com/kimpearce888/slackmem/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-02">
+      <description>
+        <p>Initial release: local-first Slack knowledge base with GTK4
+        shell, ingest pipeline, hybrid search, ask-over-archive and
+        privacy ops.</p>
+      </description>
+    </release>
+  </releases>
+  <provides>
+    <binary>slackmem</binary>
+  </provides>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <display_length compare="ge" value="720"/>
+  </recommends>
+  <categories>
+    <category>Network</category>
+    <category>Office</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>slack</keyword>
+    <keyword>memory</keyword>
+    <keyword>search</keyword>
+    <keyword>knowledge</keyword>
+    <keyword>offline</keyword>
+  </keywords>
+</component>

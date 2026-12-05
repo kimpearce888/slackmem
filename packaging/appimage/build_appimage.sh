@@ -39,6 +39,8 @@ install -m644 packaging/deb/io.slackmem.SlackMem.desktop \
     "$APP_DIR/usr/share/applications/$APP_ID.desktop"
 install -m644 packaging/icon/io.slackmem.SlackMem.svg \
     "$APP_DIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+install -m644 packaging/deb/io.slackmem.SlackMem.metainfo.xml \
+    "$APP_DIR/usr/share/metainfo/$APP_ID.metainfo.xml"
 # linuxdeploy aborts before writing the output AppImage when .DirIcon is
 # missing (its stderr shows `ERROR: <AppDir>/.DirIcon`, yet the run still
 # prints the squashfs/success blurbs — builds 4-8 all silently shipped the
@@ -61,14 +63,20 @@ mkdir -p dist
 # Verify the canonical path really changed — the echo alone lied for five
 # consecutive builds while dist/ kept a days-old file.
 OUTPUT_NAME="$(basename "$LINUXDEPLOY_OUTPUT_APPIMAGE")"
-if [[ ! -f "$LINUXDEPLOY_OUTPUT_APPIMAGE" ]]; then
-    for candidate in "$OUTPUT_NAME" "SlackMem-x86_64.AppImage"; do
-        if [[ -f "$candidate" ]]; then
+# v10 fix: the canonical path may already hold a STALE artifact from an
+# earlier run — the old `if ! -f` guard then skipped the relocation and
+# dist/ kept the days-old file while the fresh output sat at the CWD
+# (proven by the 07:33 build). Prefer any candidate that is NEWER than
+# what the canonical path currently holds.
+for candidate in "$OUTPUT_NAME" "SlackMem-x86_64.AppImage"; do
+    if [[ -f "$candidate" ]]; then
+        if [[ ! -f "$LINUXDEPLOY_OUTPUT_APPIMAGE" ]] \
+           || [[ "$candidate" -nt "$LINUXDEPLOY_OUTPUT_APPIMAGE" ]]; then
             mv -f "$candidate" "$LINUXDEPLOY_OUTPUT_APPIMAGE"
-            break
         fi
-    done
-fi
+        break
+    fi
+done
 if [[ -f "$LINUXDEPLOY_OUTPUT_APPIMAGE" ]]; then
     echo "AppImage at $LINUXDEPLOY_OUTPUT_APPIMAGE ($(stat -c %s "$LINUXDEPLOY_OUTPUT_APPIMAGE") bytes, $(stat -c %y "$LINUXDEPLOY_OUTPUT_APPIMAGE" | cut -c1-19))"
 else

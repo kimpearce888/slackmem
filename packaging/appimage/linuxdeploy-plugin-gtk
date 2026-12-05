@@ -56,9 +56,16 @@ copy_tree() {
     local src=("${@:1:$#-1}")
     local dst="${*:$#}"
 
+    # Upstream joins $APPDIR with pkg-config output verbatim, which breaks
+    # under PKG_CONFIG_SYSROOT_DIR: an absolute sysroot path like
+    # /tmp/.../usr/share/glib-2.0/schemas gets string-concatenated into
+    # $APPDIR/tmp/... (junk tree) instead of $APPDIR/usr/share/.... Strip
+    # the sysroot prefix so the schema tree lands where the AppImage spec
+    # expects it, and copy without --parents for the same reason.
     for elem in "${src[@]}"; do
-        mkdir -p "${dst::-1}$elem"
-        cp "$elem" --archive --parents --target-directory="$dst" $verbose
+        local dst_elem="${elem#"$PKG_CONFIG_SYSROOT_DIR"}"
+        mkdir -p "${dst::-1}$(dirname "$dst_elem")"
+        cp "$elem" --archive --target-directory="${dst::-1}$(dirname "$dst_elem")" $verbose
     done
 }
 
@@ -248,9 +255,9 @@ echo "Installing GLib schemas"
 # Note: schemasdir is undefined on Ubuntu 16.04
 glib_schemasdir="$(get_pkgconf_variable "schemasdir" "gio-2.0" "/usr/share/glib-2.0/schemas")"
 copy_tree "$glib_schemasdir" "$APPDIR/"
-glib-compile-schemas "$APPDIR/$glib_schemasdir"
+glib-compile-schemas "$APPDIR/${glib_schemasdir#"$PKG_CONFIG_SYSROOT_DIR"}"
 cat >> "$HOOKFILE" <<EOF
-export GSETTINGS_SCHEMA_DIR="\$APPDIR/$glib_schemasdir"
+export GSETTINGS_SCHEMA_DIR="\$APPDIR/${glib_schemasdir#"$PKG_CONFIG_SYSROOT_DIR"}"
 EOF
 
 echo "Installing GIRepository Typelibs"
@@ -276,7 +283,7 @@ case "$DEPLOY_GTK_VERSION" in
         gtk3_immodules_query="$(search_tool "gtk-query-immodules-3.0" "libgtk-3-0")"
         copy_lib_tree "$gtk3_libdir" "$APPDIR/"
         cat >> "$HOOKFILE" <<EOF
-export GTK_EXE_PREFIX="\$APPDIR/$gtk3_exec_prefix"
+export GTK_EXE_PREFIX="\$APPDIR/${gtk3_exec_prefix#"$PKG_CONFIG_SYSROOT_DIR"}"
 export GTK_PATH="\$APPDIR/${gtk3_path/$LD_GTK_LIBRARY_PATH//usr/lib}"
 export GTK_IM_MODULE_FILE="\$APPDIR/${gtk3_immodules_cache_file/$LD_GTK_LIBRARY_PATH//usr/lib}"
 EOF
@@ -299,7 +306,7 @@ EOF
         gtk4_path="$gtk4_libdir"
         copy_lib_tree "$gtk4_libdir" "$APPDIR/"
         cat >> "$HOOKFILE" <<EOF
-export GTK_EXE_PREFIX="\$APPDIR/$gtk4_exec_prefix"
+export GTK_EXE_PREFIX="\$APPDIR/${gtk4_exec_prefix#"$PKG_CONFIG_SYSROOT_DIR"}"
 export GTK_PATH="\$APPDIR/${gtk4_path/$LD_GTK_LIBRARY_PATH//usr/lib}"
 EOF
         ;;
